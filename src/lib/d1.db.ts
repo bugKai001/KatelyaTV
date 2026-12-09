@@ -1,6 +1,7 @@
 /* eslint-disable no-console, @typescript-eslint/no-explicit-any, @typescript-eslint/no-non-null-assertion */
 
 import { AdminConfig } from './admin.types';
+import { hashPassword, isPasswordHash, verifyPassword } from './password';
 import { EpisodeSkipConfig, Favorite, IStorage, PlayRecord, User, UserSettings } from './types';
 
 // 搜索历史最大条数
@@ -220,8 +221,8 @@ export class D1Storage implements IStorage {
         .prepare(
           `
           INSERT OR REPLACE INTO favorites 
-          (username, key, title, source_name, cover, year, total_episodes, save_time)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          (username, key, title, source_name, cover, year, total_episodes, save_time, search_title)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `
         )
         .bind(
@@ -232,7 +233,8 @@ export class D1Storage implements IStorage {
           favorite.cover,
           favorite.year,
           favorite.total_episodes,
-          favorite.save_time
+          favorite.save_time,
+          favorite.search_title || null
         )
         .run();
     } catch (err) {
@@ -289,9 +291,10 @@ export class D1Storage implements IStorage {
   async registerUser(userName: string, password: string): Promise<void> {
     try {
       const db = await this.getDatabase();
+      const passwordHash = await hashPassword(password);
       await db
         .prepare('INSERT INTO users (username, password) VALUES (?, ?)')
-        .bind(userName, password)
+        .bind(userName, passwordHash)
         .run();
     } catch (err) {
       console.error('Failed to register user:', err);
@@ -307,7 +310,15 @@ export class D1Storage implements IStorage {
         .bind(userName)
         .first<{ password: string }>();
 
-      return result?.password === password;
+      if (!result?.password) return false;
+      const valid = await verifyPassword(result.password, password);
+      if (valid && !isPasswordHash(result.password)) {
+        await db
+          .prepare('UPDATE users SET password = ? WHERE username = ?')
+          .bind(await hashPassword(password), userName)
+          .run();
+      }
+      return valid;
     } catch (err) {
       console.error('Failed to verify user:', err);
       throw err;
@@ -334,7 +345,7 @@ export class D1Storage implements IStorage {
       const db = await this.getDatabase();
       await db
         .prepare('UPDATE users SET password = ? WHERE username = ?')
-        .bind(newPassword, userName)
+        .bind(await hashPassword(newPassword), userName)
         .run();
     } catch (err) {
       console.error('Failed to change password:', err);
@@ -346,7 +357,6 @@ export class D1Storage implements IStorage {
     try {
       const db = await this.getDatabase();
       const statements = [
-        db.prepare('DELETE FROM users WHERE username = ?').bind(userName),
         db
           .prepare('DELETE FROM play_records WHERE username = ?')
           .bind(userName),
@@ -354,6 +364,9 @@ export class D1Storage implements IStorage {
         db
           .prepare('DELETE FROM search_history WHERE username = ?')
           .bind(userName),
+        db.prepare('DELETE FROM skip_configs WHERE username = ?').bind(userName),
+        db.prepare('DELETE FROM user_settings WHERE username = ?').bind(userName),
+        db.prepare('DELETE FROM users WHERE username = ?').bind(userName),
       ];
 
       await db.batch(statements);
@@ -449,11 +462,12 @@ export class D1Storage implements IStorage {
         .prepare('SELECT username, created_at FROM users ORDER BY created_at ASC')
         .all<{ username: string; created_at: string }>();
 
-      const ownerUsername = process.env.USERNAME || 'admin';
+      const ownerUsername = process.env.USERNAME;
       
       return result.results.map((row) => ({
         username: row.username,
-        role: row.username === ownerUsername ? 'owner' : 'user',
+        role:
+          ownerUsername && row.username === ownerUsername ? 'owner' : 'user',
         created_at: row.created_at
       }));
     } catch (err) {
@@ -643,14 +657,11 @@ export class D1Storage implements IStorage {
       theme: 'auto',
       language: 'zh-CN',
       auto_play: false,
-      video_quality: 'auto'
+      video_quality: 'auto',
     };
-    const updated: UserSettings = { 
-      ...defaultSettings, 
-      ...current, 
-      ...settings,
-      filter_adult_content: settings.filter_adult_content ?? current?.filter_adult_content ?? true
-    };
+    const updated: UserSettings = { ...defaultSettings, ...current, ...settings };
+    updated.filter_adult_content =
+      settings.filter_adult_content ?? current?.filter_adult_content ?? true;
     await this.setUserSettings(userName, updated);
   }
 }

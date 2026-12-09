@@ -9,6 +9,7 @@ export interface ApiSite {
   api: string;
   name: string;
   detail?: string;
+  is_adult?: boolean;
 }
 
 interface ConfigFileStruct {
@@ -77,7 +78,8 @@ async function initConfig() {
       let userNames: string[] = [];
       if (storage && typeof (storage as any).getAllUsers === 'function') {
         try {
-          userNames = await (storage as any).getAllUsers();
+          const users = await (storage as any).getAllUsers();
+          userNames = users.map((user: { username: string }) => user.username);
         } catch (e) {
           console.error('获取用户列表失败:', e);
         }
@@ -285,21 +287,21 @@ export async function getConfig(): Promise<AdminConfig> {
       }
     });
 
-    const ownerUser = process.env.USERNAME || '';
+    const ownerUser = process.env.USERNAME;
     // 检查配置中的站长用户是否和 USERNAME 匹配，如果不匹配则降级为普通用户
-    let containOwner = false;
+    let containOwner = !ownerUser;
     adminConfig.UserConfig.Users.forEach((user) => {
-      if (user.username !== ownerUser && user.role === 'owner') {
+      if (user.role === 'owner' && user.username !== ownerUser) {
         user.role = 'user';
       }
-      if (user.username === ownerUser) {
+      if (ownerUser && user.username === ownerUser) {
         containOwner = true;
         user.role = 'owner';
       }
     });
 
     // 如果不在则添加
-    if (!containOwner) {
+    if (ownerUser && !containOwner) {
       adminConfig.UserConfig.Users.unshift({
         username: ownerUser,
         role: 'owner',
@@ -324,7 +326,8 @@ export async function resetConfig() {
   let userNames: string[] = [];
   if (storage && typeof (storage as any).getAllUsers === 'function') {
     try {
-      userNames = await (storage as any).getAllUsers();
+      const users = await (storage as any).getAllUsers();
+      userNames = users.map((user: { username: string }) => user.username);
     } catch (e) {
       console.error('获取用户列表失败:', e);
     }
@@ -382,6 +385,7 @@ export async function resetConfig() {
       detail: site.detail,
       from: 'config',
       disabled: false,
+      is_adult: site.is_adult === true,
     })),
   } as AdminConfig;
 
@@ -402,7 +406,7 @@ export async function getCacheTime(): Promise<number> {
   return config.SiteConfig.SiteInterfaceCacheTime || 7200;
 }
 
-export async function getAvailableApiSites(filterAdult = false): Promise<ApiSite[]> {
+export async function getAvailableApiSites(filterAdult = true): Promise<ApiSite[]> {
   const config = await getConfig();
   
   // 防御性检查：确保 SourceConfig 存在且为数组
@@ -429,6 +433,7 @@ export async function getAvailableApiSites(filterAdult = false): Promise<ApiSite
     name: s.name,
     api: s.api,
     detail: s.detail,
+    is_adult: s.is_adult,
   }));
 }
 
@@ -475,6 +480,7 @@ export async function getFilteredApiSites(userName?: string): Promise<ApiSite[]>
     name: s.name,
     api: s.api,
     detail: s.detail,
+    is_adult: s.is_adult,
   }));
 }
 
@@ -497,5 +503,6 @@ export async function getAdultApiSites(): Promise<ApiSite[]> {
     name: s.name,
     api: s.api,
     detail: s.detail,
+    is_adult: true,
   }));
 }

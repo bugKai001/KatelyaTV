@@ -2,9 +2,10 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 
-import { getAuthInfoFromCookie } from '@/lib/auth';
+import { requireUser } from '@/lib/auth-server';
 import { getStorage } from '@/lib/db';
 import { IStorage } from '@/lib/types';
+import { validateNewPassword } from '@/lib/validation';
 
 export const runtime = 'edge';
 
@@ -25,18 +26,20 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { newPassword } = body;
 
-    // 获取认证信息
-    const authInfo = getAuthInfoFromCookie(request);
-    if (!authInfo || !authInfo.username) {
+    const session = await requireUser(request);
+    if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // 验证新密码
-    if (!newPassword || typeof newPassword !== 'string') {
-      return NextResponse.json({ error: '新密码不得为空' }, { status: 400 });
+    const passwordResult = validateNewPassword(newPassword);
+    if (!passwordResult.ok) {
+      return NextResponse.json(
+        { error: passwordResult.error },
+        { status: 400 }
+      );
     }
 
-    const username = authInfo.username;
+    const username = session.username;
 
     // 不允许站长修改密码（站长用户名等于 process.env.USERNAME）
     if (username === process.env.USERNAME) {
@@ -56,9 +59,12 @@ export async function POST(request: NextRequest) {
     }
 
     // 修改密码
-    await storage.changePassword(username, newPassword);
+    await storage.changePassword(username, passwordResult.value);
 
-    return NextResponse.json({ ok: true });
+    return NextResponse.json(
+      { ok: true },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
   } catch (error) {
     console.error('修改密码失败:', error);
     return NextResponse.json(

@@ -35,7 +35,7 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import Swal from 'sweetalert2';
 
 import { AdminConfig, AdminConfigResult } from '@/lib/admin.types';
-import { getAuthInfoFromBrowserCookie } from '@/lib/auth';
+import { getSession } from '@/lib/session.client';
 
 import PageLayout from '@/components/PageLayout';
 
@@ -90,10 +90,10 @@ const CollapsibleTab = ({
   children,
 }: CollapsibleTabProps) => {
   return (
-    <div className='rounded-xl shadow-sm mb-4 overflow-hidden bg-white/80 backdrop-blur-md dark:bg-gray-800/50 dark:ring-1 dark:ring-gray-700'>
+    <div className='rounded-2xl shadow-sm mb-4 overflow-hidden bg-white dark:bg-[#131722] border border-slate-200/80 dark:border-white/10'>
       <button
         onClick={onToggle}
-        className='w-full px-6 py-4 flex items-center justify-between bg-gray-50/70 dark:bg-gray-800/60 hover:bg-gray-100/80 dark:hover:bg-gray-700/60 transition-colors'
+        className='w-full px-6 py-4 flex items-center justify-between bg-slate-50/70 dark:bg-[#0f131c] hover:bg-slate-100/80 dark:hover:bg-white/5 transition-colors border-b border-slate-200/70 dark:border-white/5'
       >
         <div className='flex items-center gap-3'>
           {icon}
@@ -133,8 +133,8 @@ const UserConfig = ({ config, role, refreshConfig }: UserConfigProps) => {
     password: '',
   });
 
-  // 当前登录用户名
-  const currentUsername = getAuthInfoFromBrowserCookie()?.username || null;
+  // 当前登录用户名通过服务端会话获取，客户端无法伪造
+  const [currentUsername, setCurrentUsername] = useState<string | null>(null);
 
   // 检测存储类型是否为 d1
   const isD1Storage =
@@ -151,6 +151,16 @@ const UserConfig = ({ config, role, refreshConfig }: UserConfigProps) => {
       });
     }
   }, [config]);
+
+  useEffect(() => {
+    let active = true;
+    void getSession().then((session) => {
+      if (active) setCurrentUsername(session?.username ?? null);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // 切换允许注册设置
   const toggleAllowRegister = async (value: boolean) => {
@@ -2007,9 +2017,9 @@ function AdminPageClient() {
   if (loading) {
     return (
       <PageLayout activePath='/admin'>
-        <div className='px-2 sm:px-10 py-4 sm:py-8'>
-          <div className='max-w-[95%] mx-auto'>
-            <h1 className='text-2xl font-bold text-gray-900 dark:text-gray-100 mb-8'>
+        <div className='py-2'>
+          <div className='max-w-5xl mx-auto'>
+            <h1 className='text-2xl font-bold text-slate-900 dark:text-white mb-6'>
               管理员设置
             </h1>
             <div className='space-y-4'>
@@ -2033,8 +2043,8 @@ function AdminPageClient() {
 
   return (
     <PageLayout activePath='/admin'>
-      <div className='px-2 sm:px-10 py-4 sm:py-8'>
-        <div className='max-w-[95%] mx-auto'>
+      <div className='py-2'>
+        <div className='max-w-5xl mx-auto'>
           {/* 标题 + 重置配置按钮 */}
           <div className='flex items-center gap-2 mb-8'>
             <h1 className='text-2xl font-bold text-gray-900 dark:text-gray-100'>
@@ -2108,10 +2118,10 @@ function AdminPageClient() {
           <div className='fixed inset-0 bg-black/30 backdrop-blur-sm flex items-start justify-center z-50 overflow-y-auto p-2 sm:p-4'>
             <div className='w-full max-w-md sm:max-w-lg mx-auto my-4 sm:my-8'>
               {/* 彩色边框容器 */}
-              <div className='bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 p-1 rounded-2xl shadow-2xl'>
-                <div className='bg-white dark:bg-gray-800 rounded-xl flex flex-col'>
+              <div className='rounded-2xl shadow-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#131722] overflow-hidden'>
+                <div className='flex flex-col'>
                   {/* 模态框头部 */}
-                  <div className='bg-gradient-to-r from-blue-50 to-purple-50 dark:from-gray-700 dark:to-gray-600 px-3 py-2 border-b border-gray-200 dark:border-gray-600 rounded-t-xl flex-shrink-0'>
+                  <div className='bg-slate-50 dark:bg-[#0f131c] px-5 py-3.5 border-b border-slate-200 dark:border-white/10 flex-shrink-0'>
                     <div className='flex items-center justify-between'>
                       <div className='flex items-center space-x-2 min-w-0 flex-1'>
                         <div className='w-5 h-5 sm:w-6 sm:h-6 bg-gradient-to-r from-blue-500 to-purple-500 rounded-lg flex items-center justify-center flex-shrink-0'>
@@ -2230,7 +2240,7 @@ function AdminPageClient() {
                   </div>
                   
                   {/* 模态框底部按钮 */}
-                  <div className='bg-gradient-to-r from-gray-50 to-blue-50 dark:from-gray-700 dark:to-gray-600 px-3 py-2.5 border-t border-gray-200 dark:border-gray-600 rounded-b-xl'>
+                  <div className='bg-slate-50 dark:bg-[#0f131c] px-5 py-3.5 border-t border-slate-200 dark:border-white/10'>
                     <div className='flex flex-col-reverse sm:flex-row justify-between items-stretch sm:items-center gap-2'>
                       <button
                         onClick={() => {
@@ -2244,7 +2254,7 @@ function AdminPageClient() {
                       
                       <button
                         onClick={handleSaveDetail}
-                        className='inline-flex items-center justify-center px-6 py-2 bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 hover:from-blue-700 hover:via-purple-700 hover:to-pink-700 text-white rounded-lg transition-all font-medium shadow-lg hover:shadow-xl text-sm'
+                        className='inline-flex items-center justify-center px-6 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors font-medium text-sm'
                       >
                         ✓ 保存修改
                       </button>

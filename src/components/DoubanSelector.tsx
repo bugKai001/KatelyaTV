@@ -24,7 +24,6 @@ const DoubanSelector: React.FC<DoubanSelectorProps> = ({
   onPrimaryChange,
   onSecondaryChange,
 }) => {
-  // 为不同的选择器创建独立的refs和状态
   const primaryContainerRef = useRef<HTMLDivElement>(null);
   const primaryButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [primaryIndicatorStyle, setPrimaryIndicatorStyle] = useState<{
@@ -39,7 +38,6 @@ const DoubanSelector: React.FC<DoubanSelectorProps> = ({
     width: number;
   }>({ left: 0, width: 0 });
 
-  // 电影的一级选择器选项
   const moviePrimaryOptions: SelectorOption[] = [
     { label: '热门电影', value: '热门' },
     { label: '最新电影', value: '最新' },
@@ -47,7 +45,6 @@ const DoubanSelector: React.FC<DoubanSelectorProps> = ({
     { label: '冷门佳片', value: '冷门佳片' },
   ];
 
-  // 电影的二级选择器选项
   const movieSecondaryOptions: SelectorOption[] = [
     { label: '全部', value: '全部' },
     { label: '华语', value: '华语' },
@@ -56,7 +53,6 @@ const DoubanSelector: React.FC<DoubanSelectorProps> = ({
     { label: '日本', value: '日本' },
   ];
 
-  // 电视剧选择器选项
   const tvOptions: SelectorOption[] = [
     { label: '全部', value: 'tv' },
     { label: '国产', value: 'tv_domestic' },
@@ -67,14 +63,12 @@ const DoubanSelector: React.FC<DoubanSelectorProps> = ({
     { label: '纪录片', value: 'tv_documentary' },
   ];
 
-  // 综艺选择器选项
   const showOptions: SelectorOption[] = [
     { label: '全部', value: 'show' },
     { label: '国内', value: 'show_domestic' },
     { label: '国外', value: 'show_foreign' },
   ];
 
-  // 更新指示器位置的通用函数
   const updateIndicatorPosition = (
     activeIndex: number,
     containerRef: React.RefObject<HTMLDivElement>,
@@ -107,9 +101,7 @@ const DoubanSelector: React.FC<DoubanSelectorProps> = ({
     }
   };
 
-  // 组件挂载时立即计算初始位置
   useEffect(() => {
-    // 主选择器初始位置
     if (type === 'movie') {
       const activeIndex = moviePrimaryOptions.findIndex(
         (opt) =>
@@ -123,7 +115,6 @@ const DoubanSelector: React.FC<DoubanSelectorProps> = ({
       );
     }
 
-    // 副选择器初始位置
     let secondaryActiveIndex = -1;
     if (type === 'movie') {
       secondaryActiveIndex = movieSecondaryOptions.findIndex(
@@ -148,9 +139,8 @@ const DoubanSelector: React.FC<DoubanSelectorProps> = ({
         setSecondaryIndicatorStyle
       );
     }
-  }, [type]); // 只在type变化时重新计算
+  }, [type]);
 
-  // 监听主选择器变化
   useEffect(() => {
     if (type === 'movie') {
       const activeIndex = moviePrimaryOptions.findIndex(
@@ -166,7 +156,6 @@ const DoubanSelector: React.FC<DoubanSelectorProps> = ({
     }
   }, [primarySelection]);
 
-  // 监听副选择器变化
   useEffect(() => {
     let activeIndex = -1;
     let options: SelectorOption[] = [];
@@ -199,7 +188,6 @@ const DoubanSelector: React.FC<DoubanSelectorProps> = ({
     }
   }, [secondarySelection]);
 
-  // 渲染胶囊式选择器
   const renderCapsuleSelector = (
     options: SelectorOption[],
     activeValue: string | undefined,
@@ -217,12 +205,11 @@ const DoubanSelector: React.FC<DoubanSelectorProps> = ({
     return (
       <div
         ref={containerRef}
-        className='relative inline-flex bg-gray-200/60 rounded-full p-0.5 sm:p-1 dark:bg-gray-700/60 backdrop-blur-sm'
+        className='relative inline-flex bg-slate-100 dark:bg-[#0b0d12] border border-slate-200/80 dark:border-white/10 rounded-xl p-1'
       >
-        {/* 滑动的白色背景指示器 */}
         {indicatorStyle.width > 0 && (
           <div
-            className='absolute top-0.5 bottom-0.5 sm:top-1 sm:bottom-1 bg-white dark:bg-gray-500 rounded-full shadow-sm transition-all duration-300 ease-out'
+            className='absolute top-1 bottom-1 bg-white dark:bg-[#1e2436] border border-slate-200/70 dark:border-white/10 rounded-lg shadow-sm transition-all duration-200 ease-out'
             style={{
               left: `${indicatorStyle.left}px`,
               width: `${indicatorStyle.width}px`,
@@ -239,10 +226,10 @@ const DoubanSelector: React.FC<DoubanSelectorProps> = ({
                 buttonRefs.current[index] = el;
               }}
               onClick={() => onChange(option.value)}
-              className={`relative z-10 px-2 py-1 sm:px-4 sm:py-2 text-xs sm:text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap ${
+              className={`relative z-10 px-3 py-1.5 sm:px-3.5 text-xs sm:text-sm font-medium rounded-lg transition-colors duration-150 whitespace-nowrap ${
                 isActive
-                  ? 'text-gray-900 dark:text-gray-100 cursor-default'
-                  : 'text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100 cursor-pointer'
+                  ? 'text-slate-900 dark:text-white cursor-default'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer'
               }`}
             >
               {option.label}
@@ -254,16 +241,14 @@ const DoubanSelector: React.FC<DoubanSelectorProps> = ({
   };
 
   return (
-    <div className='space-y-4 sm:space-y-6'>
-      {/* 电影类型 - 显示两级选择器 */}
+    <div className='space-y-3.5'>
       {type === 'movie' && (
-        <div className='space-y-3 sm:space-y-4'>
-          {/* 一级选择器 */}
-          <div className='flex flex-col sm:flex-row sm:items-center gap-2'>
-            <span className='text-xs sm:text-sm font-medium text-gray-600 dark:text-gray-400 min-w-[48px]'>
-              分类
+        <div className='space-y-3'>
+          <div className='flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4'>
+            <span className='text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 min-w-[44px]'>
+              榜单
             </span>
-            <div className='overflow-x-auto'>
+            <div className='overflow-x-auto scrollbar-hide'>
               {renderCapsuleSelector(
                 moviePrimaryOptions,
                 primarySelection || moviePrimaryOptions[0].value,
@@ -273,12 +258,11 @@ const DoubanSelector: React.FC<DoubanSelectorProps> = ({
             </div>
           </div>
 
-          {/* 二级选择器 */}
-          <div className='flex flex-col sm:flex-row sm:items-center gap-2'>
-            <span className='text-xs sm:text-sm font-medium text-gray-600 dark:text-gray-400 min-w-[48px]'>
+          <div className='flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4'>
+            <span className='text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 min-w-[44px]'>
               地区
             </span>
-            <div className='overflow-x-auto'>
+            <div className='overflow-x-auto scrollbar-hide'>
               {renderCapsuleSelector(
                 movieSecondaryOptions,
                 secondarySelection || movieSecondaryOptions[0].value,
@@ -290,13 +274,12 @@ const DoubanSelector: React.FC<DoubanSelectorProps> = ({
         </div>
       )}
 
-      {/* 电视剧类型 - 只显示一级选择器 */}
       {type === 'tv' && (
-        <div className='flex flex-col sm:flex-row sm:items-center gap-2'>
-          <span className='text-xs sm:text-sm font-medium text-gray-600 dark:text-gray-400 min-w-[48px]'>
+        <div className='flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4'>
+          <span className='text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 min-w-[44px]'>
             类型
           </span>
-          <div className='overflow-x-auto'>
+          <div className='overflow-x-auto scrollbar-hide'>
             {renderCapsuleSelector(
               tvOptions,
               secondarySelection || tvOptions[0].value,
@@ -307,13 +290,12 @@ const DoubanSelector: React.FC<DoubanSelectorProps> = ({
         </div>
       )}
 
-      {/* 综艺类型 - 只显示一级选择器 */}
       {type === 'show' && (
-        <div className='flex flex-col sm:flex-row sm:items-center gap-2'>
-          <span className='text-xs sm:text-sm font-medium text-gray-600 dark:text-gray-400 min-w-[48px]'>
+        <div className='flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4'>
+          <span className='text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 min-w-[44px]'>
             类型
           </span>
-          <div className='overflow-x-auto'>
+          <div className='overflow-x-auto scrollbar-hide'>
             {renderCapsuleSelector(
               showOptions,
               secondarySelection || showOptions[0].value,

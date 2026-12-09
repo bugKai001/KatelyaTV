@@ -80,7 +80,10 @@ export interface IStorage {
   // 用户设置相关
   getUserSettings(userName: string): Promise<UserSettings | null>;
   setUserSettings(userName: string, settings: UserSettings): Promise<void>;
-  updateUserSettings(userName: string, settings: Partial<UserSettings>): Promise<void>;
+  updateUserSettings(
+    userName: string,
+    settings: Partial<UserSettings>
+  ): Promise<void>;
 
   // 搜索历史相关
   getSearchHistory(userName: string): Promise<string[]>;
@@ -88,9 +91,18 @@ export interface IStorage {
   deleteSearchHistory(userName: string, keyword?: string): Promise<void>;
 
   // 片头片尾跳过配置相关
-  getSkipConfig(userName: string, key: string): Promise<EpisodeSkipConfig | null>;
-  setSkipConfig(userName: string, key: string, config: EpisodeSkipConfig): Promise<void>;
-  getAllSkipConfigs(userName: string): Promise<{ [key: string]: EpisodeSkipConfig }>;
+  getSkipConfig(
+    userName: string,
+    key: string
+  ): Promise<EpisodeSkipConfig | null>;
+  setSkipConfig(
+    userName: string,
+    key: string,
+    config: EpisodeSkipConfig
+  ): Promise<void>;
+  getAllSkipConfigs(
+    userName: string
+  ): Promise<{ [key: string]: EpisodeSkipConfig }>;
   deleteSkipConfig(userName: string, key: string): Promise<void>;
 
   // 用户列表
@@ -150,11 +162,14 @@ export interface Config {
 // 用户设置
 export interface UserSettings {
   filter_adult_content: boolean; // 是否过滤成人内容，默认为 true
+  can_disable_filter?: boolean; // 管理员是否允许用户关闭过滤
+  managed_by_admin?: boolean; // 过滤设置是否由管理员接管
+  last_filter_change?: string; // 最近一次修改过滤设置的时间
   theme: 'light' | 'dark' | 'auto';
   language: string;
   auto_play: boolean;
   video_quality: string;
-  [key: string]: string | boolean | number; // 允许其他设置
+  [key: string]: string | boolean | number | undefined; // 允许其他设置
 }
 
 // 搜索结果（支持成人内容分组）

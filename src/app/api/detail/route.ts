@@ -1,6 +1,6 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 
-import { getAvailableApiSites, getCacheTime } from '@/lib/config';
+import { getRequestApiSites } from '@/lib/auth-server';
 import { addCorsHeaders, handleOptionsRequest } from '@/lib/cors';
 import { getDetailFromApi } from '@/lib/downstream';
 
@@ -11,8 +11,8 @@ export async function OPTIONS() {
   return handleOptionsRequest();
 }
 
-export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
+export async function GET(request: NextRequest) {
+  const { searchParams } = request.nextUrl;
   const id = searchParams.get('id');
   const sourceCode = searchParams.get('source');
 
@@ -27,8 +27,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    const apiSites = await getAvailableApiSites();
-    const apiSite = apiSites.find((site) => site.key === sourceCode);
+    const { sites } = await getRequestApiSites(request);
+    const apiSite = sites.find((site) => site.key === sourceCode);
 
     if (!apiSite) {
       const response = NextResponse.json({ error: '无效的API来源' }, { status: 400 });
@@ -36,13 +36,11 @@ export async function GET(request: Request) {
     }
 
     const result = await getDetailFromApi(apiSite, id);
-    const cacheTime = await getCacheTime();
-
     const response = NextResponse.json(result, {
       headers: {
-        'Cache-Control': `public, max-age=${cacheTime}, s-maxage=${cacheTime}`,
-        'CDN-Cache-Control': `public, s-maxage=${cacheTime}`,
-        'Vercel-CDN-Cache-Control': `public, s-maxage=${cacheTime}`,
+        'Cache-Control': 'private, no-store, max-age=0',
+        'CDN-Cache-Control': 'private, no-store',
+        'Vercel-CDN-Cache-Control': 'private, no-store',
       },
     });
     return addCorsHeaders(response);

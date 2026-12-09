@@ -2,10 +2,14 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 
-import { getAuthInfoFromCookie } from '@/lib/auth';
+import { requireAdmin } from '@/lib/auth-server';
 import { getConfig } from '@/lib/config';
 import { getStorage } from '@/lib/db';
 import { IStorage } from '@/lib/types';
+import {
+  validateNewPassword,
+  validateUsername,
+} from '@/lib/validation';
 
 export const runtime = 'edge';
 
@@ -35,11 +39,11 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
 
-    const authInfo = getAuthInfoFromCookie(request);
-    if (!authInfo || !authInfo.username) {
+    const auth = await requireAdmin(request);
+    if (!auth) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    const username = authInfo.username;
+    const username = auth.session.username;
 
     const {
       targetUsername, // 目标用户名
@@ -57,15 +61,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: '参数格式错误' }, { status: 400 });
     }
 
-    if (action !== 'setAllowRegister' && !targetUsername) {
-      return NextResponse.json({ error: '缺少目标用户名' }, { status: 400 });
+    let normalizedTargetUsername: string | undefined;
+    if (action !== 'setAllowRegister') {
+      const usernameResult = validateUsername(targetUsername);
+      if (!usernameResult.ok) {
+        return NextResponse.json(
+          { error: usernameResult.error },
+          { status: 400 }
+        );
+      }
+      normalizedTargetUsername = usernameResult.value;
     }
 
     if (
       action !== 'setAllowRegister' &&
       action !== 'changePassword' &&
       action !== 'deleteUser' &&
-      username === targetUsername
+      username === normalizedTargetUsername
     ) {
       return NextResponse.json(
         { error: '无法对自己进行此操作' },
@@ -77,23 +89,11 @@ export async function POST(request: NextRequest) {
     const adminConfig = await getConfig();
     const storage: IStorage | null = getStorage();
 
-    // 判定操作者角色
-    let operatorRole: 'owner' | 'admin';
-    if (username === process.env.USERNAME) {
-      operatorRole = 'owner';
-    } else {
-      const userEntry = adminConfig.UserConfig.Users.find(
-        (u) => u.username === username
-      );
-      if (!userEntry || userEntry.role !== 'admin') {
-        return NextResponse.json({ error: '权限不足' }, { status: 401 });
-      }
-      operatorRole = 'admin';
-    }
+    const operatorRole = auth.role;
 
     // 查找目标用户条目
     let targetEntry = adminConfig.UserConfig.Users.find(
-      (u) => u.username === targetUsername
+      (u) => u.username === normalizedTargetUsername
     );
 
     if (
@@ -119,9 +119,10 @@ export async function POST(request: NextRequest) {
           if (targetEntry) {
             return NextResponse.json({ error: '用户已存在' }, { status: 400 });
           }
-          if (!targetPassword) {
+          const passwordResult = validateNewPassword(targetPassword);
+          if (!passwordResult.ok) {
             return NextResponse.json(
-              { error: '缺少目标用户密码' },
+              { error: passwordResult.error },
               { status: 400 }
             );
           }
@@ -131,10 +132,13 @@ export async function POST(request: NextRequest) {
               { status: 500 }
             );
           }
-          await storage.registerUser(targetUsername!, targetPassword);
+          await storage.registerUser(
+            normalizedTargetUsername!,
+            passwordResult.value
+          );
           // 更新配置
           adminConfig.UserConfig.Users.push({
-            username: targetUsername!,
+            username: normalizedTargetUsername!,
             role: 'user',
           });
           targetEntry =
@@ -231,8 +235,12 @@ export async function POST(request: NextRequest) {
               { status: 404 }
             );
           }
-          if (!targetPassword) {
-            return NextResponse.json({ error: '缺少新密码' }, { status: 400 });
+          const passwordResult = validateNewPassword(targetPassword);
+          if (!passwordResult.ok) {
+            return NextResponse.json(
+              { error: passwordResult.error },
+              { status: 400 }
+            );
           }
 
           // 权限检查：不允许修改站长密码
@@ -246,7 +254,7 @@ export async function POST(request: NextRequest) {
           if (
             isTargetAdmin &&
             operatorRole !== 'owner' &&
-            username !== targetUsername
+            username !== normalizedTargetUsername
           ) {
             return NextResponse.json(
               { error: '仅站长可修改其他管理员密码' },
@@ -261,7 +269,10 @@ export async function POST(request: NextRequest) {
             );
           }
 
-          await storage.changePassword(targetUsername!, targetPassword);
+          await storage.changePassword(
+            normalizedTargetUsername!,
+            passwordResult.value
+          );
           break;
         }
         case 'deleteUser': {
@@ -273,7 +284,7 @@ export async function POST(request: NextRequest) {
           }
 
           // 权限检查：站长可删除所有用户（除了自己），管理员可删除普通用户
-          if (username === targetUsername) {
+          if (username === normalizedTargetUsername) {
             return NextResponse.json(
               { error: '不能删除自己' },
               { status: 400 }
@@ -294,11 +305,11 @@ export async function POST(request: NextRequest) {
             );
           }
 
-          await storage.deleteUser(targetUsername!);
+          await storage.deleteUser(normalizedTargetUsername!);
 
           // 从配置中移除用户
           const userIndex = adminConfig.UserConfig.Users.findIndex(
-            (u) => u.username === targetUsername
+            (u) => u.username === normalizedTargetUsername
           );
           if (userIndex > -1) {
             adminConfig.UserConfig.Users.splice(userIndex, 1);

@@ -14,7 +14,7 @@ const inter = Inter({ subsets: ['latin'] });
 // 动态生成 metadata，支持配置更新后的标题变化
 export async function generateMetadata(): Promise<Metadata> {
   let siteName = process.env.SITE_NAME || 'KatelyaTV';
-  
+
   try {
     // 只有在非 d1 和 upstash 存储类型时才尝试获取配置
     if (
@@ -26,7 +26,6 @@ export async function generateMetadata(): Promise<Metadata> {
     }
   } catch (error) {
     // 如果配置获取失败，使用默认站点名称
-    // siteName 已经有默认值，不需要额外处理
   }
 
   return {
@@ -37,19 +36,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export const viewport: Viewport = {
-  themeColor: '#000000',
-};
-
-// 浮动几何形状组件
-const FloatingShapes = () => {
-  return (
-    <div className='floating-shapes'>
-      <div className='shape'></div>
-      <div className='shape'></div>
-      <div className='shape'></div>
-      <div className='shape'></div>
-    </div>
-  );
+  themeColor: '#0b0d12',
 };
 
 export default async function RootLayout({
@@ -96,14 +83,11 @@ export default async function RootLayout({
         />
       </head>
       <body
-        className={`${inter.className} min-h-screen bg-white text-gray-900 dark:bg-black dark:text-gray-200`}
+        className={`${inter.className} min-h-screen bg-[#f7f8fa] text-slate-900 dark:bg-[#0b0d12] dark:text-slate-100 antialiased`}
       >
-        {/* 浮动几何形状装饰 */}
-        <FloatingShapes />
-
         <ThemeProvider
           attribute='class'
-          defaultTheme='system'
+          defaultTheme='dark'
           enableSystem
           disableTransitionOnChange
         >

@@ -1,11 +1,17 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 
-import { getAvailableApiSites, getCacheTime } from '@/lib/config';
+import { getRequestApiSites } from '@/lib/auth-server';
 import { addCorsHeaders, handleOptionsRequest } from '@/lib/cors';
-import { cleanHtmlTags } from '@/lib/utils';
 import { SearchResult } from '@/lib/types';
+import { cleanHtmlTags } from '@/lib/utils';
 
 export const runtime = 'edge';
+
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'private, no-store, max-age=0',
+  'CDN-Cache-Control': 'private, no-store',
+  'Vercel-CDN-Cache-Control': 'private, no-store',
+} as const;
 
 // 处理OPTIONS预检请求
 export async function OPTIONS() {
@@ -36,10 +42,10 @@ interface VideoListApiResponse {
 }
 
 export async function GET(
-  request: Request,
+  request: NextRequest,
   { params }: { params: { source: string } }
 ) {
-  const { searchParams } = new URL(request.url);
+  const { searchParams } = request.nextUrl;
   const sourceKey = params.source;
   const categoryId = searchParams.get('category') || '';
   const page = parseInt(searchParams.get('page') || '1');
@@ -48,20 +54,19 @@ export async function GET(
   if (!sourceKey) {
     const response = NextResponse.json(
       { error: '缺少源参数' },
-      { status: 400 }
+      { status: 400, headers: NO_STORE_HEADERS }
     );
     return addCorsHeaders(response);
   }
 
   try {
-    // 获取可用的API站点
-    const apiSites = await getAvailableApiSites();
-    const apiSite = apiSites.find((site) => site.key === sourceKey);
+    const { sites } = await getRequestApiSites(request);
+    const apiSite = sites.find((site) => site.key === sourceKey);
 
     if (!apiSite) {
       const response = NextResponse.json(
         { error: '指定的视频源不存在' },
-        { status: 404 }
+        { status: 404, headers: NO_STORE_HEADERS }
       );
       return addCorsHeaders(response);
     }
@@ -111,7 +116,6 @@ export async function GET(
     }
 
     if (!data.list || !Array.isArray(data.list)) {
-      const cacheTime = await getCacheTime();
       const responseData = NextResponse.json(
         {
           source: sourceKey,
@@ -126,11 +130,7 @@ export async function GET(
           },
         },
         {
-          headers: {
-            'Cache-Control': `public, max-age=${cacheTime}, s-maxage=${cacheTime}`,
-            'CDN-Cache-Control': `public, s-maxage=${cacheTime}`,
-            'Vercel-CDN-Cache-Control': `public, s-maxage=${cacheTime}`,
-          },
+          headers: NO_STORE_HEADERS,
         }
       );
       return addCorsHeaders(responseData);
@@ -175,7 +175,6 @@ export async function GET(
       };
     });
 
-    const cacheTime = await getCacheTime();
     const responseData = NextResponse.json(
       {
         source: sourceKey,
@@ -190,11 +189,7 @@ export async function GET(
         },
       },
       {
-        headers: {
-          'Cache-Control': `public, max-age=${cacheTime}, s-maxage=${cacheTime}`,
-          'CDN-Cache-Control': `public, s-maxage=${cacheTime}`,
-          'Vercel-CDN-Cache-Control': `public, s-maxage=${cacheTime}`,
-        },
+        headers: NO_STORE_HEADERS,
       }
     );
     return addCorsHeaders(responseData);
@@ -205,7 +200,7 @@ export async function GET(
         error: '获取视频列表失败',
         details: error instanceof Error ? error.message : '未知错误',
       },
-      { status: 500 }
+      { status: 500, headers: NO_STORE_HEADERS }
     );
     return addCorsHeaders(response);
   }

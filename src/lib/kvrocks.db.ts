@@ -3,6 +3,7 @@
 import { createClient, RedisClientType } from 'redis';
 
 import { AdminConfig } from './admin.types';
+import { hashPassword, isPasswordHash, verifyPassword } from './password';
 import { EpisodeSkipConfig, Favorite, IStorage, PlayRecord, User, UserSettings } from './types';
 
 // 搜索历史最大条数
@@ -268,7 +269,7 @@ export class KvrocksStorage implements IStorage {
 
   async getAllUsers(): Promise<User[]> {
     const usernames = await withRetry(() => this.client.sMembers(this.userListKey()));
-    const ownerUsername = process.env.USERNAME || 'admin';
+    const ownerUsername = process.env.USERNAME;
     
     const users = await Promise.all(
       usernames.map(async (username) => {
@@ -284,7 +285,7 @@ export class KvrocksStorage implements IStorage {
 
         return {
           username,
-          role: username === ownerUsername ? 'owner' : 'user',
+          role: ownerUsername && username === ownerUsername ? 'owner' : 'user',
           created_at
         };
       })
@@ -296,7 +297,7 @@ export class KvrocksStorage implements IStorage {
   async registerUser(userName: string, password: string): Promise<void> {
     const userData = {
       username: userName,
-      password: password, // 这里传入的应该是已经hash的密码
+      password: await hashPassword(password),
       created_at: Date.now(),
     };
     await this.setUser(userName, userData);
@@ -304,7 +305,13 @@ export class KvrocksStorage implements IStorage {
 
   async verifyUser(userName: string, password: string): Promise<boolean> {
     const userData = await this.getUser(userName);
-    return userData && userData.password === password;
+    if (!userData) return false;
+    const valid = await verifyPassword(userData.password, password);
+    if (valid && !isPasswordHash(userData.password)) {
+      userData.password = await hashPassword(password);
+      await this.setUser(userName, userData);
+    }
+    return valid;
   }
 
   async checkUserExist(userName: string): Promise<boolean> {
@@ -315,7 +322,7 @@ export class KvrocksStorage implements IStorage {
   async changePassword(userName: string, newPassword: string): Promise<void> {
     const userData = await this.getUser(userName);
     if (userData) {
-      userData.password = newPassword;
+      userData.password = await hashPassword(newPassword);
       await this.setUser(userName, userData);
     }
   }
@@ -391,14 +398,11 @@ export class KvrocksStorage implements IStorage {
       theme: 'auto',
       language: 'zh-CN',
       auto_play: false,
-      video_quality: 'auto'
+      video_quality: 'auto',
     };
-    const updated: UserSettings = { 
-      ...defaultSettings, 
-      ...current, 
-      ...settings,
-      filter_adult_content: settings.filter_adult_content ?? current?.filter_adult_content ?? true
-    };
+    const updated: UserSettings = { ...defaultSettings, ...current, ...settings };
+    updated.filter_adult_content =
+      settings.filter_adult_content ?? current?.filter_adult_content ?? true;
     await this.setUserSettings(userName, updated);
   }
 }

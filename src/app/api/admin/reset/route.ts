@@ -2,7 +2,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 
-import { getAuthInfoFromCookie } from '@/lib/auth';
+import { requireOwner } from '@/lib/auth-server';
 import { resetConfig } from '@/lib/config';
 
 export const runtime = 'edge';
@@ -18,13 +18,7 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const authInfo = getAuthInfoFromCookie(request);
-  if (!authInfo || !authInfo.username) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-  const username = authInfo.username;
-
-  if (username !== process.env.USERNAME) {
+  if (!(await requireOwner(request))) {
     return NextResponse.json({ error: '仅支持站长重置配置' }, { status: 401 });
   }
 

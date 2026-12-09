@@ -1,95 +1,102 @@
 -- ========================================
 -- KatelyaTV Cloudflare D1 数据库初始化脚本
--- 版本: 2025-09-05 (适配当前代码结构)
+-- 本脚本与 src/lib/d1.db.ts 中的 SQL 保持一致
 -- ========================================
 
--- 1. 用户表 (必需)
+PRAGMA foreign_keys = ON;
+
+-- 1. 用户表
 CREATE TABLE IF NOT EXISTS users (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    username TEXT UNIQUE NOT NULL,
-    password_hash TEXT NOT NULL,
-    salt TEXT NOT NULL,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    last_login DATETIME,
-    login_count INTEGER DEFAULT 0,
-    is_active BOOLEAN DEFAULT 1,
-    role TEXT DEFAULT 'user'
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT UNIQUE NOT NULL,
+  password TEXT NOT NULL,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
--- 2. 用户设置表 (成人内容过滤必需)
+-- 2. 用户设置表
 CREATE TABLE IF NOT EXISTS user_settings (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    username TEXT UNIQUE NOT NULL,
-    filter_adult_content BOOLEAN DEFAULT 1,
-    can_disable_filter BOOLEAN DEFAULT 1,
-    managed_by_admin BOOLEAN DEFAULT 0,
-    last_filter_change DATETIME,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (username) REFERENCES users(username) ON DELETE CASCADE
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT UNIQUE NOT NULL,
+  settings TEXT NOT NULL,
+  updated_time INTEGER NOT NULL DEFAULT 0,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (username) REFERENCES users(username) ON DELETE CASCADE
 );
 
--- 3. 播放记录表 (观看历史)
+-- 3. 播放记录表
 CREATE TABLE IF NOT EXISTS play_records (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    username TEXT NOT NULL,
-    video_id TEXT NOT NULL,
-    video_title TEXT,
-    video_url TEXT,
-    video_cover TEXT,
-    current_time REAL DEFAULT 0,
-    duration REAL DEFAULT 0,
-    progress REAL DEFAULT 0,
-    episode_index INTEGER DEFAULT 0,
-    episode_url TEXT,
-    last_watched DATETIME DEFAULT CURRENT_TIMESTAMP,
-    watch_count INTEGER DEFAULT 1,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (username) REFERENCES users(username) ON DELETE CASCADE,
-    UNIQUE(username, video_id)
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL,
+  key TEXT NOT NULL,
+  title TEXT,
+  source_name TEXT,
+  cover TEXT,
+  year TEXT,
+  index_episode INTEGER DEFAULT 0,
+  total_episodes INTEGER DEFAULT 0,
+  play_time REAL DEFAULT 0,
+  total_time REAL DEFAULT 0,
+  save_time INTEGER NOT NULL DEFAULT 0,
+  search_title TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (username) REFERENCES users(username) ON DELETE CASCADE,
+  UNIQUE (username, key)
 );
 
 -- 4. 收藏表
 CREATE TABLE IF NOT EXISTS favorites (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    username TEXT NOT NULL,
-    video_id TEXT NOT NULL,
-    video_title TEXT,
-    video_cover TEXT,
-    video_url TEXT,
-    rating REAL,
-    year TEXT,
-    area TEXT,
-    category TEXT,
-    actors TEXT,
-    director TEXT,
-    description TEXT,
-    added_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(username, video_id),
-    FOREIGN KEY (username) REFERENCES users(username) ON DELETE CASCADE
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL,
+  key TEXT NOT NULL,
+  title TEXT,
+  source_name TEXT,
+  cover TEXT,
+  year TEXT,
+  total_episodes INTEGER DEFAULT 0,
+  save_time INTEGER NOT NULL DEFAULT 0,
+  search_title TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (username) REFERENCES users(username) ON DELETE CASCADE,
+  UNIQUE (username, key)
 );
 
 -- 5. 搜索历史表
 CREATE TABLE IF NOT EXISTS search_history (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    username TEXT NOT NULL,
-    keyword TEXT NOT NULL,
-    search_time DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (username) REFERENCES users(username) ON DELETE CASCADE
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL,
+  keyword TEXT NOT NULL,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (username) REFERENCES users(username) ON DELETE CASCADE
 );
 
--- 6. 跳过配置表 (跳过片头片尾)
+-- 6. 片头片尾跳过配置表
 CREATE TABLE IF NOT EXISTS skip_configs (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    username TEXT NOT NULL,
-    video_id TEXT NOT NULL,
-    skip_start INTEGER DEFAULT 0,
-    skip_end INTEGER DEFAULT 0,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(username, video_id),
-    FOREIGN KEY (username) REFERENCES users(username) ON DELETE CASCADE
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL,
+  key TEXT NOT NULL,
+  source TEXT,
+  video_id TEXT,
+  title TEXT,
+  segments TEXT NOT NULL DEFAULT '[]',
+  updated_time INTEGER NOT NULL DEFAULT 0,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (username) REFERENCES users(username) ON DELETE CASCADE,
+  UNIQUE (username, key)
+);
+
+-- 7. 管理员配置表
+CREATE TABLE IF NOT EXISTS admin_configs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  config_key TEXT UNIQUE NOT NULL,
+  config_value TEXT NOT NULL,
+  description TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
 -- ========================================
@@ -99,44 +106,48 @@ CREATE TABLE IF NOT EXISTS skip_configs (
 CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
 CREATE INDEX IF NOT EXISTS idx_user_settings_username ON user_settings(username);
 CREATE INDEX IF NOT EXISTS idx_play_records_username ON play_records(username);
-CREATE INDEX IF NOT EXISTS idx_play_records_last_watched ON play_records(last_watched);
+CREATE INDEX IF NOT EXISTS idx_play_records_save_time ON play_records(save_time);
 CREATE INDEX IF NOT EXISTS idx_favorites_username ON favorites(username);
+CREATE INDEX IF NOT EXISTS idx_favorites_save_time ON favorites(save_time);
 CREATE INDEX IF NOT EXISTS idx_search_history_username ON search_history(username);
+CREATE INDEX IF NOT EXISTS idx_search_history_created_at ON search_history(created_at);
 CREATE INDEX IF NOT EXISTS idx_skip_configs_username ON skip_configs(username);
 
 -- ========================================
--- 触发器
+-- 自动更新时间戳
 -- ========================================
 
--- 自动更新 user_settings 时间戳
-CREATE TRIGGER IF NOT EXISTS update_user_settings_timestamp 
-    AFTER UPDATE ON user_settings
-    FOR EACH ROW
+CREATE TRIGGER IF NOT EXISTS update_user_settings_timestamp
+AFTER UPDATE ON user_settings
+FOR EACH ROW
 BEGIN
-    UPDATE user_settings SET updated_at = CURRENT_TIMESTAMP WHERE username = NEW.username;
+  UPDATE user_settings SET updated_at = CURRENT_TIMESTAMP WHERE id = NEW.id;
 END;
 
--- 新用户注册时创建默认设置
-CREATE TRIGGER IF NOT EXISTS create_default_user_settings
-    AFTER INSERT ON users
-    FOR EACH ROW
+CREATE TRIGGER IF NOT EXISTS update_play_records_timestamp
+AFTER UPDATE ON play_records
+FOR EACH ROW
 BEGIN
-    INSERT OR IGNORE INTO user_settings (username, filter_adult_content, can_disable_filter, managed_by_admin)
-    VALUES (NEW.username, 1, 1, 0);
+  UPDATE play_records SET updated_at = CURRENT_TIMESTAMP WHERE id = NEW.id;
 END;
 
--- 更新播放记录时间戳
-CREATE TRIGGER IF NOT EXISTS update_play_records_timestamp 
-    AFTER UPDATE ON play_records
-    FOR EACH ROW
+CREATE TRIGGER IF NOT EXISTS update_favorites_timestamp
+AFTER UPDATE ON favorites
+FOR EACH ROW
 BEGIN
-    UPDATE play_records SET updated_at = CURRENT_TIMESTAMP WHERE id = NEW.id;
+  UPDATE favorites SET updated_at = CURRENT_TIMESTAMP WHERE id = NEW.id;
 END;
 
--- 更新跳过配置时间戳
-CREATE TRIGGER IF NOT EXISTS update_skip_configs_timestamp 
-    AFTER UPDATE ON skip_configs
-    FOR EACH ROW
+CREATE TRIGGER IF NOT EXISTS update_skip_configs_timestamp
+AFTER UPDATE ON skip_configs
+FOR EACH ROW
 BEGIN
-    UPDATE skip_configs SET updated_at = CURRENT_TIMESTAMP WHERE id = NEW.id;
+  UPDATE skip_configs SET updated_at = CURRENT_TIMESTAMP WHERE id = NEW.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS update_admin_configs_timestamp
+AFTER UPDATE ON admin_configs
+FOR EACH ROW
+BEGIN
+  UPDATE admin_configs SET updated_at = CURRENT_TIMESTAMP WHERE id = NEW.id;
 END;

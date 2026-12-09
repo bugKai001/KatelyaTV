@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { getAuthInfoFromCookie } from '@/lib/auth';
+import { requireUser } from '@/lib/auth-server';
 import { getStorage } from '@/lib/db';
 import { EpisodeSkipConfig } from '@/lib/types';
 
@@ -10,22 +10,19 @@ export const runtime = 'edge';
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { action, key, config, username } = body;
+    const { action, key, config } = body;
 
     // 验证请求参数
     if (!action) {
       return NextResponse.json({ error: '缺少操作类型' }, { status: 400 });
     }
 
-    // 获取认证信息
-    const authInfo = getAuthInfoFromCookie(request);
-    
-    // 如果是直接传入的认证信息（客户端模式），使用传入的信息
-    const finalUsername = username || authInfo?.username;
-    
-    if (!finalUsername) {
+    const session = await requireUser(request);
+    if (!session) {
       return NextResponse.json({ error: '用户未登录' }, { status: 401 });
     }
+
+    const username = session.username;
 
     // 创建存储实例
     const storage = getStorage();
@@ -36,7 +33,7 @@ export async function POST(request: NextRequest) {
           return NextResponse.json({ error: '缺少配置键' }, { status: 400 });
         }
 
-        const skipConfig = await storage.getSkipConfig(finalUsername, key);
+        const skipConfig = await storage.getSkipConfig(username, key);
         return NextResponse.json({ config: skipConfig });
       }
 
@@ -62,12 +59,12 @@ export async function POST(request: NextRequest) {
           }
         }
 
-        await storage.setSkipConfig(finalUsername, key, config as EpisodeSkipConfig);
+        await storage.setSkipConfig(username, key, config as EpisodeSkipConfig);
         return NextResponse.json({ success: true });
       }
 
       case 'getAll': {
-        const allConfigs = await storage.getAllSkipConfigs(finalUsername);
+        const allConfigs = await storage.getAllSkipConfigs(username);
         return NextResponse.json({ configs: allConfigs });
       }
 
@@ -76,7 +73,7 @@ export async function POST(request: NextRequest) {
           return NextResponse.json({ error: '缺少配置键' }, { status: 400 });
         }
 
-        await storage.deleteSkipConfig(finalUsername, key);
+        await storage.deleteSkipConfig(username, key);
         return NextResponse.json({ success: true });
       }
 

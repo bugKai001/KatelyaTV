@@ -1,6 +1,6 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 
-import { getAvailableApiSites, getCacheTime } from '@/lib/config';
+import { getRequestApiSites } from '@/lib/auth-server';
 import { addCorsHeaders, handleOptionsRequest } from '@/lib/cors';
 
 export const runtime = 'edge';
@@ -11,29 +11,15 @@ export async function OPTIONS() {
 }
 
 // OrionTV 兼容接口
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   try {
-    // 检查是否需要跳过缓存
-    const url = new URL(request.url);
-    const noCache = url.searchParams.has('t');
-    
-    const apiSites = await getAvailableApiSites();
-    const cacheTime = await getCacheTime();
+    const { sites } = await getRequestApiSites(request);
 
-    const response = NextResponse.json(apiSites, {
+    const response = NextResponse.json(sites, {
       headers: {
-        // 如果请求要求无缓存，则设置不缓存的头
-        'Cache-Control': noCache 
-          ? 'no-cache, no-store, must-revalidate' 
-          : `public, max-age=${cacheTime}, s-maxage=${cacheTime}`,
-        'CDN-Cache-Control': noCache 
-          ? 'no-cache, no-store, must-revalidate' 
-          : `public, s-maxage=${cacheTime}`,
-        'Vercel-CDN-Cache-Control': noCache 
-          ? 'no-cache, no-store, must-revalidate' 
-          : `public, s-maxage=${cacheTime}`,
-        'Pragma': noCache ? 'no-cache' : 'cache',
-        'Expires': noCache ? '0' : new Date(Date.now() + cacheTime * 1000).toUTCString()
+        'Cache-Control': 'private, no-store, max-age=0',
+        'CDN-Cache-Control': 'private, no-store',
+        'Vercel-CDN-Cache-Control': 'private, no-store',
       },
     });
     return addCorsHeaders(response);
