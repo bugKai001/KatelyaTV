@@ -1,10 +1,22 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 
-import { getAvailableApiSites, getCacheTime } from '@/lib/config';
+import { getRequestApiSites } from '@/lib/auth-server';
 import { addCorsHeaders, handleOptionsRequest } from '@/lib/cors';
 import { searchFromApi } from '@/lib/downstream';
 
 export const runtime = 'edge';
+
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'private, no-store, max-age=0',
+  'CDN-Cache-Control': 'private, no-store',
+  'Vercel-CDN-Cache-Control': 'private, no-store',
+} as const;
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return addCorsHeaders(
+    NextResponse.json(body, { status, headers: NO_STORE_HEADERS })
+  );
+}
 
 // 处理OPTIONS预检请求（OrionTV客户端需要）
 export async function OPTIONS() {
@@ -12,76 +24,53 @@ export async function OPTIONS() {
 }
 
 // OrionTV 兼容接口
-export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
+export async function GET(request: NextRequest) {
+  const { searchParams } = request.nextUrl;
   const query = searchParams.get('q');
   const resourceId = searchParams.get('resourceId');
 
   if (!query || !resourceId) {
-    const cacheTime = await getCacheTime();
-    const response = NextResponse.json(
+    return jsonResponse(
       { result: null, error: '缺少必要参数: q 或 resourceId' },
-      {
-        headers: {
-          'Cache-Control': `public, max-age=${cacheTime}, s-maxage=${cacheTime}`,
-          'CDN-Cache-Control': `public, s-maxage=${cacheTime}`,
-          'Vercel-CDN-Cache-Control': `public, s-maxage=${cacheTime}`,
-        },
-      }
+      400
     );
-    return addCorsHeaders(response);
   }
 
-  const apiSites = await getAvailableApiSites();
-
   try {
+    const { sites } = await getRequestApiSites(request);
     // 根据 resourceId 查找对应的 API 站点
-    const targetSite = apiSites.find((site) => site.key === resourceId);
+    const targetSite = sites.find((site) => site.key === resourceId);
     if (!targetSite) {
-      const response = NextResponse.json(
+      return jsonResponse(
         {
           error: `未找到指定的视频源: ${resourceId}`,
           result: null,
         },
-        { status: 404 }
+        404
       );
-      return addCorsHeaders(response);
     }
 
     const results = await searchFromApi(targetSite, query);
     const result = results.filter((r) => r.title === query);
-    const cacheTime = await getCacheTime();
-
     if (result.length === 0) {
-      const response = NextResponse.json(
+      return jsonResponse(
         {
           error: '未找到结果',
           result: null,
         },
-        { status: 404 }
+        404
       );
-      return addCorsHeaders(response);
     } else {
-      const response = NextResponse.json(
-        { results: result },
-        {
-          headers: {
-            'Cache-Control': `public, max-age=${cacheTime}, s-maxage=${cacheTime}`,
-            'CDN-Cache-Control': `public, s-maxage=${cacheTime}`,
-            'Vercel-CDN-Cache-Control': `public, s-maxage=${cacheTime}`,
-          },
-        }
-      );
-      return addCorsHeaders(response);
+      return jsonResponse({ results: result });
     }
   } catch (error) {
-    const response = NextResponse.json(
+    console.error('单源搜索失败:', error);
+    return jsonResponse(
       {
         error: '搜索失败',
         result: null,
       },
-      { status: 500 }
+      500
     );
-    return addCorsHeaders(response);
   }
 }

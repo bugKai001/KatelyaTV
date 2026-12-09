@@ -44,7 +44,7 @@ async function refreshRecordAndFavorites() {
   }
 
   try {
-    const users = await db.getAllUsers();
+    const users = (await db.getAllUsers()).map((user) => user.username);
     if (process.env.USERNAME && !users.includes(process.env.USERNAME)) {
       users.push(process.env.USERNAME);
     }
@@ -53,17 +53,19 @@ async function refreshRecordAndFavorites() {
 
     // 获取详情 Promise（带缓存和错误处理）
     const getDetail = async (
+      username: string,
       source: string,
       id: string,
       fallbackTitle: string
     ): Promise<SearchResult | null> => {
-      const key = `${source}+${id}`;
+      const key = `${username}+${source}+${id}`;
       let promise = detailCache.get(key);
       if (!promise) {
         promise = fetchVideoDetail({
           source,
           id,
           fallbackTitle: fallbackTitle.trim(),
+          username,
         })
           .then((detail) => {
             // 成功时才缓存结果
@@ -96,7 +98,7 @@ async function refreshRecordAndFavorites() {
               continue;
             }
 
-            const detail = await getDetail(source, id, record.title);
+            const detail = await getDetail(user, source, id, record.title);
             if (!detail) {
               console.warn(`跳过无法获取详情的播放记录: ${key}`);
               continue;
@@ -147,7 +149,7 @@ async function refreshRecordAndFavorites() {
               continue;
             }
 
-            const favDetail = await getDetail(source, id, fav.title);
+            const favDetail = await getDetail(user, source, id, fav.title);
             if (!favDetail) {
               console.warn(`跳过无法获取详情的收藏: ${key}`);
               continue;

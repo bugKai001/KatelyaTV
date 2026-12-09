@@ -3,34 +3,7 @@
 
 import { useEffect, useState } from 'react';
 
-// 临时内联认证函数，避免导入问题
-function getAuthInfoFromBrowserCookie(): {
-  password?: string;
-  username?: string;
-  signature?: string;
-  timestamp?: number;
-} | null {
-  if (typeof window === 'undefined') {
-    return null;
-  }
-
-  const cookies = document.cookie.split(';');
-  const authCookie = cookies.find(cookie => cookie.trim().startsWith('auth='));
-  
-  if (!authCookie) {
-    return null;
-  }
-
-  try {
-    const cookieValue = authCookie.split('=')[1];
-    const decoded = decodeURIComponent(cookieValue);
-    const authData = JSON.parse(decoded);
-    return authData;
-  } catch (error) {
-    console.error('Failed to parse auth cookie:', error);
-    return null;
-  }
-}
+import { getSession } from '@/lib/session.client';
 
 interface UserInfo {
   username: string;
@@ -49,29 +22,22 @@ export default function UserManagement() {
   const [currentUser, setCurrentUser] = useState<string | null>(null);
 
   useEffect(() => {
-    // 获取当前用户信息
-    const authInfo = getAuthInfoFromBrowserCookie();
-    if (authInfo?.username) {
-      setCurrentUser(authInfo.username);
-      loadUsers();
-    } else {
-      setError('未登录或权限不足');
-      setLoading(false);
-    }
+    void (async () => {
+      const session = await getSession();
+      if (session?.username) {
+        setCurrentUser(session.username);
+        await loadUsers();
+      } else {
+        setError('未登录或权限不足');
+        setLoading(false);
+      }
+    })();
   }, []);
 
   const loadUsers = async () => {
     try {
-      const authInfo = getAuthInfoFromBrowserCookie();
-      if (!authInfo?.username) {
-        throw new Error('未获取到用户认证信息');
-      }
-
       const response = await fetch('/api/admin/users', {
-        headers: {
-          'Authorization': `Bearer ${encodeURIComponent(authInfo.username)}`,
-          'Cache-Control': 'no-cache'
-        }
+        cache: 'no-store',
       });
 
       if (!response.ok) {
@@ -91,16 +57,10 @@ export default function UserManagement() {
 
   const updateUserSettings = async (username: string, action: string, settings?: any) => {
     try {
-      const authInfo = getAuthInfoFromBrowserCookie();
-      if (!authInfo?.username) {
-        throw new Error('未获取到用户认证信息');
-      }
-
       const response = await fetch('/api/admin/users', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${encodeURIComponent(authInfo.username)}`
         },
         body: JSON.stringify({
           action,

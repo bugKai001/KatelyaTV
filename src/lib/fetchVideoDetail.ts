@@ -1,4 +1,4 @@
-import { getAvailableApiSites } from '@/lib/config';
+import { getFilteredApiSites } from '@/lib/config';
 import { SearchResult } from '@/lib/types';
 
 import { getDetailFromApi, searchFromApi } from './downstream';
@@ -7,6 +7,7 @@ interface FetchVideoDetailOptions {
   source: string;
   id: string;
   fallbackTitle?: string;
+  username?: string;
 }
 
 /**
@@ -18,9 +19,10 @@ export async function fetchVideoDetail({
   source,
   id,
   fallbackTitle = '',
+  username,
 }: FetchVideoDetailOptions): Promise<SearchResult> {
   // 优先通过搜索接口查找精确匹配
-  const apiSites = await getAvailableApiSites();
+  const apiSites = await getFilteredApiSites(username);
   const apiSite = apiSites.find((site) => site.key === source);
   if (!apiSite) {
     throw new Error('无效的API来源');

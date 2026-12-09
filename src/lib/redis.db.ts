@@ -3,6 +3,7 @@
 import { createClient, RedisClientType } from 'redis';
 
 import { AdminConfig } from './admin.types';
+import { hashPassword, isPasswordHash, verifyPassword } from './password';
 import { EpisodeSkipConfig, Favorite, IStorage, PlayRecord, User, UserSettings } from './types';
 
 // 搜索历史最大条数
@@ -168,8 +169,10 @@ export class RedisStorage implements IStorage {
   }
 
   async registerUser(userName: string, password: string): Promise<void> {
-    // 简单存储明文密码，生产环境应加密
-    await withRetry(() => this.client.set(this.userPwdKey(userName), password));
+    const passwordHash = await hashPassword(password);
+    await withRetry(() =>
+      this.client.set(this.userPwdKey(userName), passwordHash)
+    );
   }
 
   async verifyUser(userName: string, password: string): Promise<boolean> {
@@ -177,8 +180,15 @@ export class RedisStorage implements IStorage {
       this.client.get(this.userPwdKey(userName))
     );
     if (stored === null) return false;
-    // 确保比较时都是字符串类型
-    return ensureString(stored) === password;
+    const storedPassword = ensureString(stored);
+    const valid = await verifyPassword(storedPassword, password);
+    if (valid && !isPasswordHash(storedPassword)) {
+      const passwordHash = await hashPassword(password);
+      await withRetry(() =>
+        this.client.set(this.userPwdKey(userName), passwordHash)
+      );
+    }
+    return valid;
   }
 
   // 检查用户是否存在
@@ -192,9 +202,9 @@ export class RedisStorage implements IStorage {
 
   // 修改用户密码
   async changePassword(userName: string, newPassword: string): Promise<void> {
-    // 简单存储明文密码，生产环境应加密
+    const passwordHash = await hashPassword(newPassword);
     await withRetry(() =>
-      this.client.set(this.userPwdKey(userName), newPassword)
+      this.client.set(this.userPwdKey(userName), passwordHash)
     );
   }
 
@@ -304,7 +314,7 @@ export class RedisStorage implements IStorage {
   // ---------- 获取全部用户 ----------
   async getAllUsers(): Promise<User[]> {
     const keys = await withRetry(() => this.client.keys('u:*:pwd'));
-    const ownerUsername = process.env.USERNAME || 'admin';
+    const ownerUsername = process.env.USERNAME;
     
     const usernames = keys
       .map((k) => {
@@ -330,7 +340,7 @@ export class RedisStorage implements IStorage {
 
         return {
           username,
-          role: username === ownerUsername ? 'owner' : 'user',
+          role: ownerUsername && username === ownerUsername ? 'owner' : 'user',
           created_at
         };
       })

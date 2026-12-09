@@ -1,5 +1,6 @@
 /* eslint-disable no-console */
 import { AdminConfig } from './admin.types';
+import { hashPassword, isPasswordHash, verifyPassword } from './password';
 import { EpisodeSkipConfig, Favorite, IStorage, PlayRecord, User, UserSettings } from './types';
 
 /**
@@ -142,7 +143,10 @@ export class LocalStorage implements IStorage {
     
     try {
       const storageKey = this.getStorageKey('user', userName);
-      const userData = { password, createdAt: new Date().toISOString() };
+      const userData = {
+        password: await hashPassword(password),
+        createdAt: new Date().toISOString(),
+      };
       localStorage.setItem(storageKey, JSON.stringify(userData));
     } catch (error) {
       console.error('Error registering user:', error);
@@ -159,7 +163,13 @@ export class LocalStorage implements IStorage {
       if (!data) return false;
       
       const userData = JSON.parse(data);
-      return userData.password === password;
+      const valid = await verifyPassword(userData.password, password);
+      if (valid && !isPasswordHash(userData.password)) {
+        userData.password = await hashPassword(password);
+        userData.updatedAt = new Date().toISOString();
+        localStorage.setItem(storageKey, JSON.stringify(userData));
+      }
+      return valid;
     } catch (error) {
       console.error('Error verifying user:', error);
       return false;
@@ -347,7 +357,7 @@ export class LocalStorage implements IStorage {
     try {
       const users: User[] = [];
       const prefix = 'katelyatv_user_';
-      const ownerUsername = process.env.USERNAME || 'admin';
+      const ownerUsername = process.env.USERNAME;
       
       for (let i = 0; i < localStorage.length; i++) {
         const storageKey = localStorage.key(i);
@@ -370,7 +380,8 @@ export class LocalStorage implements IStorage {
           
           users.push({
             username,
-            role: username === ownerUsername ? 'owner' : 'user',
+            role:
+              ownerUsername && username === ownerUsername ? 'owner' : 'user',
             created_at
           });
         }
@@ -417,7 +428,7 @@ export class LocalStorage implements IStorage {
       }
       
       const userData = JSON.parse(data);
-      userData.password = newPassword;
+      userData.password = await hashPassword(newPassword);
       userData.updatedAt = new Date().toISOString();
       localStorage.setItem(storageKey, JSON.stringify(userData));
     } catch (error) {

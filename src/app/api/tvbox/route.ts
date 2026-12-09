@@ -1,9 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { getConfig } from '@/lib/config';
+import { getRequestApiSites } from '@/lib/auth-server';
 
 // 强制使用 Edge Runtime 以支持 Cloudflare Pages
 export const runtime = 'edge';
+
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'private, no-store, max-age=0',
+  'CDN-Cache-Control': 'private, no-store',
+  'Vercel-CDN-Cache-Control': 'private, no-store',
+} as const;
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let index = 0; index < bytes.length; index += 1) {
+    binary += String.fromCharCode(bytes[index]);
+  }
+  return btoa(binary);
+}
 
 // TVBox源格式接口
 interface TVBoxSource {
@@ -52,14 +66,14 @@ export async function GET(request: NextRequest) {
     const protocol = request.headers.get('x-forwarded-proto') || 'http';
     const baseUrl = `${protocol}://${host}`;
 
-    // 读取当前配置
-    const config = await getConfig();
-    
-    // 从配置中获取源站列表
-    const sourceConfigs = config.SourceConfig || [];
-    
+    // 只导出当前请求有权访问的源；匿名请求不会包含成人源。
+    const { sites: sourceConfigs } = await getRequestApiSites(request);
+
     if (sourceConfigs.length === 0) {
-      return NextResponse.json({ error: '没有配置任何视频源' }, { status: 500 });
+      return NextResponse.json(
+        { error: '没有配置任何视频源' },
+        { status: 500, headers: NO_STORE_HEADERS }
+      );
     }
 
     // 转换为TVBox格式
@@ -67,7 +81,7 @@ export async function GET(request: NextRequest) {
       // 基础配置
       spider: '', // 可以根据需要添加爬虫jar包
       wallpaper: `${baseUrl}/screenshot1.png`, // 使用项目截图作为壁纸
-      
+
       // 影视源配置
       sites: sourceConfigs.map((source) => {
         // 更智能的type判断逻辑：
@@ -76,12 +90,12 @@ export async function GET(request: NextRequest) {
         // 3. 如果api地址以 ".json" 结尾，则认为是JSON类型 (type=1)
         // 4. 其他情况默认为JSON类型 (type=1)，因为现在大部分都是JSON
         let type = 1; // 默认为JSON类型
-        
+
         const apiLower = source.api.toLowerCase();
         if (apiLower.includes('at/xml') || apiLower.endsWith('.xml')) {
           type = 0; // XML类型
         }
-        
+
         return {
           key: source.key || source.name,
           name: source.name,
@@ -92,129 +106,161 @@ export async function GET(request: NextRequest) {
           filterable: 1, // 支持分类筛选
           ext: source.detail || '', // 详情页地址作为扩展参数
           timeout: 30, // 30秒超时
-          categories: [
-            "电影", "电视剧", "综艺", "动漫", "纪录片", "短剧"
-          ]
+          categories: ['电影', '电视剧', '综艺', '动漫', '纪录片', '短剧'],
         };
       }),
 
       // 解析源配置（添加一些常用的解析源）
       parses: [
         {
-          name: "Json并发",
+          name: 'Json并发',
           type: 2,
-          url: "Parallel"
+          url: 'Parallel',
         },
         {
-          name: "Json轮询",
-          type: 2, 
-          url: "Sequence"
+          name: 'Json轮询',
+          type: 2,
+          url: 'Sequence',
         },
         {
-          name: "KatelyaTV内置解析",
+          name: 'KatelyaTV内置解析',
           type: 1,
           url: `${baseUrl}/api/parse?url=`,
           ext: {
-            flag: ["qiyi", "qq", "letv", "sohu", "youku", "mgtv", "bilibili", "wasu", "xigua", "1905"]
-          }
-        }
+            flag: [
+              'qiyi',
+              'qq',
+              'letv',
+              'sohu',
+              'youku',
+              'mgtv',
+              'bilibili',
+              'wasu',
+              'xigua',
+              '1905',
+            ],
+          },
+        },
       ],
 
       // 播放标识
       flags: [
-        "youku", "qq", "iqiyi", "qiyi", "letv", "sohu", "tudou", "pptv", 
-        "mgtv", "wasu", "bilibili", "le", "duoduozy", "renrenmi", "xigua",
-        "优酷", "腾讯", "爱奇艺", "奇艺", "乐视", "搜狐", "土豆", "PPTV",
-        "芒果", "华数", "哔哩", "1905"
+        'youku',
+        'qq',
+        'iqiyi',
+        'qiyi',
+        'letv',
+        'sohu',
+        'tudou',
+        'pptv',
+        'mgtv',
+        'wasu',
+        'bilibili',
+        'le',
+        'duoduozy',
+        'renrenmi',
+        'xigua',
+        '优酷',
+        '腾讯',
+        '爱奇艺',
+        '奇艺',
+        '乐视',
+        '搜狐',
+        '土豆',
+        'PPTV',
+        '芒果',
+        '华数',
+        '哔哩',
+        '1905',
       ],
 
       // 直播源（可选）
       lives: [
         {
-          name: "KatelyaTV直播",
+          name: 'KatelyaTV直播',
           type: 0,
           url: `${baseUrl}/api/live/channels`,
-          epg: "",
-          logo: ""
-        }
+          epg: '',
+          logo: '',
+        },
       ],
 
       // 广告过滤规则
       ads: [
-        "mimg.0c1q0l.cn",
-        "www.googletagmanager.com", 
-        "www.google-analytics.com",
-        "mc.usihnbcq.cn",
-        "mg.g1mm3d.cn",
-        "mscs.svaeuzh.cn",
-        "cnzz.hhurm.com",
-        "tp.vinuxhome.com",
-        "cnzz.mmstat.com",
-        "www.baihuillq.com",
-        "s23.cnzz.com",
-        "z3.cnzz.com",
-        "c.cnzz.com",
-        "stj.v1vo.top",
-        "z12.cnzz.com",
-        "img.mosflower.cn",
-        "tips.gamevvip.com",
-        "ehwe.yhdtns.com",
-        "xdn.cqqc3.com",
-        "www.jixunkyy.cn",
-        "sp.chemacid.cn",
-        "hm.baidu.com",
-        "s9.cnzz.com",
-        "z6.cnzz.com",
-        "um.cavuc.com",
-        "mav.mavuz.com",
-        "wofwk.aoidf3.com",
-        "z5.cnzz.com",
-        "xc.hubeijieshikj.cn",
-        "tj.tianwenhu.com",
-        "xg.gars57.cn",
-        "k.jinxiuzhilv.com",
-        "cdn.bootcss.com",
-        "ppl.xunzhuo123.com",
-        "xomk.jiangjunmh.top",
-        "img.xunzhuo123.com",
-        "z1.cnzz.com",
-        "s13.cnzz.com",
-        "xg.huataisangao.cn",
-        "z7.cnzz.com",
-        "xg.huataisangao.cn",
-        "z2.cnzz.com",
-        "s96.cnzz.com",
-        "q11.cnzz.com",
-        "thy.dacedsfa.cn",
-        "xg.whsbpw.cn",
-        "s19.cnzz.com",
-        "z8.cnzz.com",
-        "s4.cnzz.com",
-        "f5w.as12df.top",
-        "ae01.alicdn.com",
-        "www.92424.cn",
-        "k.wudejia.com",
-        "vivovip.mmszxc.top",
-        "qiu.xixiqiu.com",
-        "cdnjs.hnfenxun.com",
-        "cms.qdwght.com"
-      ]
+        'mimg.0c1q0l.cn',
+        'www.googletagmanager.com',
+        'www.google-analytics.com',
+        'mc.usihnbcq.cn',
+        'mg.g1mm3d.cn',
+        'mscs.svaeuzh.cn',
+        'cnzz.hhurm.com',
+        'tp.vinuxhome.com',
+        'cnzz.mmstat.com',
+        'www.baihuillq.com',
+        's23.cnzz.com',
+        'z3.cnzz.com',
+        'c.cnzz.com',
+        'stj.v1vo.top',
+        'z12.cnzz.com',
+        'img.mosflower.cn',
+        'tips.gamevvip.com',
+        'ehwe.yhdtns.com',
+        'xdn.cqqc3.com',
+        'www.jixunkyy.cn',
+        'sp.chemacid.cn',
+        'hm.baidu.com',
+        's9.cnzz.com',
+        'z6.cnzz.com',
+        'um.cavuc.com',
+        'mav.mavuz.com',
+        'wofwk.aoidf3.com',
+        'z5.cnzz.com',
+        'xc.hubeijieshikj.cn',
+        'tj.tianwenhu.com',
+        'xg.gars57.cn',
+        'k.jinxiuzhilv.com',
+        'cdn.bootcss.com',
+        'ppl.xunzhuo123.com',
+        'xomk.jiangjunmh.top',
+        'img.xunzhuo123.com',
+        'z1.cnzz.com',
+        's13.cnzz.com',
+        'xg.huataisangao.cn',
+        'z7.cnzz.com',
+        'xg.huataisangao.cn',
+        'z2.cnzz.com',
+        's96.cnzz.com',
+        'q11.cnzz.com',
+        'thy.dacedsfa.cn',
+        'xg.whsbpw.cn',
+        's19.cnzz.com',
+        'z8.cnzz.com',
+        's4.cnzz.com',
+        'f5w.as12df.top',
+        'ae01.alicdn.com',
+        'www.92424.cn',
+        'k.wudejia.com',
+        'vivovip.mmszxc.top',
+        'qiu.xixiqiu.com',
+        'cdnjs.hnfenxun.com',
+        'cms.qdwght.com',
+      ],
     };
 
     // 根据format参数返回不同格式
     if (format === 'txt') {
       // 返回base64编码的配置（TVBox常用格式）
       const configStr = JSON.stringify(tvboxConfig, null, 2);
-      const base64Config = Buffer.from(configStr).toString('base64');
-      
+      const base64Config = bytesToBase64(new TextEncoder().encode(configStr));
+
       return new NextResponse(base64Config, {
         headers: {
           'Content-Type': 'text/plain; charset=utf-8',
           'Access-Control-Allow-Origin': '*',
           'Access-Control-Allow-Methods': 'GET',
           'Access-Control-Allow-Headers': 'Content-Type',
-          'Cache-Control': 'public, max-age=3600'
-        }
+          ...NO_STORE_HEADERS,
+        },
       });
     } else {
       // 返回JSON格式
@@ -223,15 +269,17 @@ export async function GET(request: NextRequest) {
           'Access-Control-Allow-Origin': '*',
           'Access-Control-Allow-Methods': 'GET',
           'Access-Control-Allow-Headers': 'Content-Type',
-          'Cache-Control': 'public, max-age=3600'
-        }
+          ...NO_STORE_HEADERS,
+        },
       });
     }
-
   } catch (error) {
     return NextResponse.json(
-      { error: 'TVBox配置生成失败', details: error instanceof Error ? error.message : String(error) },
-      { status: 500 }
+      {
+        error: 'TVBox配置生成失败',
+        details: error instanceof Error ? error.message : String(error),
+      },
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }
@@ -244,6 +292,6 @@ export async function OPTIONS() {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type',
-    }
+    },
   });
 }

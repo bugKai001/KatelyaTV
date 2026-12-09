@@ -1,16 +1,16 @@
 'use client';
 
-import { AlertCircle, CheckCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle, Play } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 
+import { clearSessionCache } from '@/lib/session.client';
 import { checkForUpdates, CURRENT_VERSION, UpdateStatus } from '@/lib/version';
 
 import IOSCompatibility from '@/components/IOSCompatibility';
 import { useSite } from '@/components/SiteProvider';
 import { ThemeToggle } from '@/components/ThemeToggle';
 
-// 版本显示组件
 function VersionDisplay() {
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
   const [isChecking, setIsChecking] = useState(true);
@@ -20,8 +20,8 @@ function VersionDisplay() {
       try {
         const status = await checkForUpdates();
         setUpdateStatus(status);
-      } catch (_) {
-        // do nothing
+      } catch {
+        // ignore
       } finally {
         setIsChecking(false);
       }
@@ -34,36 +34,37 @@ function VersionDisplay() {
     <button
       onClick={() =>
         window.open(
-          process.env.NEXT_PUBLIC_REPO_URL || 'https://github.com/katelya77/KatelyaTV',
+          process.env.NEXT_PUBLIC_REPO_URL ||
+            'https://github.com/katelya77/KatelyaTV',
           '_blank'
         )
       }
-      className='absolute bottom-4 left-1/2 transform -translate-x-1/2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400 transition-colors cursor-pointer'
+      className='mt-6 inline-flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer'
     >
       <span className='font-mono'>v{CURRENT_VERSION}</span>
       {!isChecking && updateStatus !== UpdateStatus.FETCH_FAILED && (
-        <div
-          className={`flex items-center gap-1.5 ${
+        <span
+          className={`inline-flex items-center gap-1 ${
             updateStatus === UpdateStatus.HAS_UPDATE
-              ? 'text-yellow-600 dark:text-yellow-400'
+              ? 'text-amber-600 dark:text-amber-400'
               : updateStatus === UpdateStatus.NO_UPDATE
-              ? 'text-purple-600 dark:text-purple-400'
+              ? 'text-emerald-600 dark:text-emerald-400'
               : ''
           }`}
         >
           {updateStatus === UpdateStatus.HAS_UPDATE && (
             <>
               <AlertCircle className='w-3.5 h-3.5' />
-              <span className='font-semibold text-xs'>有新版本</span>
+              <span className='font-medium'>有新版本</span>
             </>
           )}
           {updateStatus === UpdateStatus.NO_UPDATE && (
             <>
               <CheckCircle className='w-3.5 h-3.5' />
-              <span className='font-semibold text-xs'>已是最新</span>
+              <span className='font-medium'>已是最新</span>
             </>
           )}
-        </div>
+        </span>
       )}
     </button>
   );
@@ -80,14 +81,13 @@ function LoginPageClient() {
   const [enableRegister, setEnableRegister] = useState(false);
   const { siteName } = useSite();
 
-  // 在客户端挂载后设置配置
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const storageType = window.RUNTIME_CONFIG?.STORAGE_TYPE;
-      setShouldAskUsername(Boolean(storageType && storageType !== 'localstorage'));
-      setEnableRegister(
-        Boolean(window.RUNTIME_CONFIG?.ENABLE_REGISTER)
+      setShouldAskUsername(
+        Boolean(storageType && storageType !== 'localstorage')
       );
+      setEnableRegister(Boolean(window.RUNTIME_CONFIG?.ENABLE_REGISTER));
     }
   }, []);
 
@@ -109,6 +109,7 @@ function LoginPageClient() {
       });
 
       if (res.ok) {
+        clearSessionCache();
         const redirect = searchParams.get('redirect') || '/';
         router.replace(redirect);
       } else if (res.status === 401) {
@@ -117,14 +118,13 @@ function LoginPageClient() {
         const data = await res.json().catch(() => ({}));
         setError(data.error ?? '服务器错误');
       }
-    } catch (error) {
+    } catch {
       setError('网络错误，请稍后重试');
     } finally {
       setLoading(false);
     }
   };
 
-  // 处理注册逻辑
   const handleRegister = async () => {
     setError(null);
     if (!password || !username) return;
@@ -138,13 +138,14 @@ function LoginPageClient() {
       });
 
       if (res.ok) {
+        clearSessionCache();
         const redirect = searchParams.get('redirect') || '/';
         router.replace(redirect);
       } else {
         const data = await res.json().catch(() => ({}));
         setError(data.error ?? '服务器错误');
       }
-    } catch (error) {
+    } catch {
       setError('网络错误，请稍后重试');
     } finally {
       setLoading(false);
@@ -153,40 +154,38 @@ function LoginPageClient() {
 
   return (
     <IOSCompatibility>
-      <div className='relative min-h-screen flex items-center justify-center px-4 overflow-hidden'>
-        {/* iOS Safari兼容的背景渐变 */}
-        <div className='absolute inset-0 bg-gradient-to-br from-purple-50 via-pink-50 to-indigo-50 dark:from-gray-900 dark:via-purple-900 dark:to-indigo-900'></div>
-
-        {/* 简化的装饰性元素 - iOS Safari兼容 */}
-        <div className='absolute inset-0 overflow-hidden pointer-events-none'>
-          <div className='absolute top-1/4 left-1/4 w-32 h-32 bg-purple-200 dark:bg-purple-800 rounded-full opacity-20 blur-xl'></div>
-          <div className='absolute bottom-1/4 right-1/4 w-40 h-40 bg-pink-200 dark:bg-pink-800 rounded-full opacity-20 blur-xl'></div>
-          <div className='absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-24 h-24 bg-indigo-200 dark:bg-indigo-800 rounded-full opacity-15 blur-lg'></div>
-        </div>
-
-        <div className='absolute top-4 right-4'>
+      <div className='relative min-h-screen flex flex-col items-center justify-center px-4 py-10 bg-[#f7f8fa] dark:bg-[#0b0d12]'>
+        <div className='absolute top-5 right-5'>
           <ThemeToggle />
         </div>
 
-        <div className='relative z-10 w-full max-w-md rounded-3xl bg-white/90 dark:bg-zinc-900/90 backdrop-blur-xl shadow-2xl p-10 dark:border dark:border-zinc-800 border border-gray-200'>
-          {/* 简化的Logo - iOS Safari兼容 */}
-          <h1 className='text-center text-3xl font-extrabold mb-8'>
-            <span className='bg-gradient-to-r from-purple-600 via-pink-600 to-purple-600 dark:from-purple-400 dark:via-pink-400 dark:to-purple-400 bg-clip-text text-transparent'>
-              {siteName}
+        <div className='w-full max-w-md rounded-2xl bg-white dark:bg-[#131722] border border-slate-200/80 dark:border-white/10 shadow-2xl p-8 sm:p-10'>
+          <div className='flex flex-col items-center text-center mb-8'>
+            <span className='w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 mb-4'>
+              <Play className='w-6 h-6 fill-current' />
             </span>
-          </h1>
+            <h1 className='text-2xl font-bold tracking-tight text-slate-900 dark:text-white'>
+              {siteName}
+            </h1>
+            <p className='text-xs text-slate-500 dark:text-slate-400 mt-1.5'>
+              请登录以同步观看进度、收藏与片源设置
+            </p>
+          </div>
 
-          <form onSubmit={handleSubmit} className='space-y-8'>
+          <form onSubmit={handleSubmit} className='space-y-5'>
             {shouldAskUsername && (
               <div>
-                <label htmlFor='username' className='sr-only'>
+                <label
+                  htmlFor='username'
+                  className='block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5'
+                >
                   用户名
                 </label>
                 <input
                   id='username'
                   type='text'
                   autoComplete='username'
-                  className='block w-full rounded-lg border-0 py-3 px-4 text-gray-900 dark:text-gray-100 shadow-sm ring-1 ring-gray-300 dark:ring-gray-600 placeholder:text-gray-500 dark:placeholder:text-gray-400 focus:ring-2 focus:ring-purple-500 focus:outline-none sm:text-base bg-white dark:bg-zinc-800'
+                  className='block w-full rounded-xl border border-slate-200 dark:border-white/10 py-2.5 px-3.5 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500/60 focus:outline-none text-sm bg-slate-50 dark:bg-[#0b0d12]'
                   placeholder='输入用户名'
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
@@ -195,14 +194,17 @@ function LoginPageClient() {
             )}
 
             <div>
-              <label htmlFor='password' className='sr-only'>
+              <label
+                htmlFor='password'
+                className='block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5'
+              >
                 密码
               </label>
               <input
                 id='password'
                 type='password'
                 autoComplete='current-password'
-                className='block w-full rounded-lg border-0 py-3 px-4 text-gray-900 dark:text-gray-100 shadow-sm ring-1 ring-gray-300 dark:ring-gray-600 placeholder:text-gray-500 dark:placeholder:text-gray-400 focus:ring-2 focus:ring-purple-500 focus:outline-none sm:text-base bg-white dark:bg-zinc-800'
+                className='block w-full rounded-xl border border-slate-200 dark:border-white/10 py-2.5 px-3.5 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500/60 focus:outline-none text-sm bg-slate-50 dark:bg-[#0b0d12]'
                 placeholder='输入访问密码'
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -210,17 +212,18 @@ function LoginPageClient() {
             </div>
 
             {error && (
-              <p className='text-sm text-red-600 dark:text-red-400'>{error}</p>
+              <div className='rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 px-3.5 py-2.5 text-xs sm:text-sm text-rose-600 dark:text-rose-400'>
+                {error}
+              </div>
             )}
 
-            {/* 登录 / 注册按钮 */}
             {shouldAskUsername && enableRegister ? (
-              <div className='flex gap-4'>
+              <div className='flex gap-3 pt-2'>
                 <button
                   type='button'
                   onClick={handleRegister}
                   disabled={!password || !username || loading}
-                  className='flex-1 inline-flex justify-center rounded-lg bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 py-3 text-base font-semibold text-white shadow-lg transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50'
+                  className='flex-1 inline-flex justify-center rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 py-2.5 text-sm font-semibold text-slate-800 dark:text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50'
                 >
                   {loading ? '注册中...' : '注册'}
                 </button>
@@ -229,7 +232,7 @@ function LoginPageClient() {
                   disabled={
                     !password || loading || (shouldAskUsername && !username)
                   }
-                  className='flex-1 inline-flex justify-center rounded-lg bg-gradient-to-r from-purple-600 to-purple-500 hover:from-purple-700 hover:to-purple-600 py-3 text-base font-semibold text-white shadow-lg transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50'
+                  className='flex-1 inline-flex justify-center rounded-xl bg-emerald-600 hover:bg-emerald-500 py-2.5 text-sm font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50'
                 >
                   {loading ? '登录中...' : '登录'}
                 </button>
@@ -240,7 +243,7 @@ function LoginPageClient() {
                 disabled={
                   !password || loading || (shouldAskUsername && !username)
                 }
-                className='inline-flex w-full justify-center rounded-lg bg-gradient-to-r from-purple-600 to-purple-500 hover:from-purple-700 hover:to-purple-600 py-3 text-base font-semibold text-white shadow-lg transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50'
+                className='inline-flex w-full justify-center rounded-xl bg-emerald-600 hover:bg-emerald-500 py-2.5 text-sm font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50'
               >
                 {loading ? '登录中...' : '登录'}
               </button>
@@ -248,7 +251,6 @@ function LoginPageClient() {
           </form>
         </div>
 
-        {/* 版本信息显示 */}
         <VersionDisplay />
       </div>
     </IOSCompatibility>
@@ -257,7 +259,7 @@ function LoginPageClient() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div>Loading...</div>}>
+    <Suspense fallback={<div className='min-h-screen bg-[#0b0d12]' />}>
       <LoginPageClient />
     </Suspense>
   );

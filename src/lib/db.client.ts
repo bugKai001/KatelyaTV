@@ -14,7 +14,7 @@
  * 如后续需要在客户端读取收藏等其它数据，可按同样方式在此文件中补充实现。
  */
 
-import { getAuthInfoFromBrowserCookie } from './auth';
+import { getCachedSessionUsername, getSessionUsername } from './session.client';
 
 // ---- 类型 ----
 export interface PlayRecord {
@@ -123,8 +123,7 @@ class HybridCacheManager {
    * 获取当前用户名
    */
   private getCurrentUsername(): string | null {
-    const authInfo = getAuthInfoFromBrowserCookie();
-    return authInfo?.username || null;
+    return getCachedSessionUsername();
   }
 
   /**
@@ -413,6 +412,12 @@ if (typeof window !== 'undefined') {
 }
 
 // ---- 工具函数 ----
+async function ensureSessionReady(): Promise<void> {
+  if (STORAGE_TYPE !== 'localstorage' && typeof window !== 'undefined') {
+    await getSessionUsername();
+  }
+}
+
 async function fetchFromApi<T>(path: string): Promise<T> {
   const res = await fetch(path);
   if (!res.ok) throw new Error(`请求 ${path} 失败: ${res.status}`);
@@ -437,6 +442,8 @@ export async function getAllPlayRecords(): Promise<Record<string, PlayRecord>> {
   if (typeof window === 'undefined') {
     return {};
   }
+
+  await ensureSessionReady();
 
   // 数据库存储模式：使用混合缓存策略（包括 redis、d1、upstash）
   if (STORAGE_TYPE !== 'localstorage') {
@@ -500,6 +507,7 @@ export async function savePlayRecord(
   id: string,
   record: PlayRecord
 ): Promise<void> {
+  await ensureSessionReady();
   const key = generateStorageKey(source, id);
 
   // 数据库存储模式：乐观更新策略（包括 redis、d1、upstash）
@@ -565,6 +573,7 @@ export async function deletePlayRecord(
   source: string,
   id: string
 ): Promise<void> {
+  await ensureSessionReady();
   const key = generateStorageKey(source, id);
 
   // 数据库存储模式：乐观更新策略（包括 redis、d1、upstash）
@@ -630,6 +639,8 @@ export async function getSearchHistory(): Promise<string[]> {
     return [];
   }
 
+  await ensureSessionReady();
+
   // 数据库存储模式：使用混合缓存策略（包括 redis、d1、upstash）
   if (STORAGE_TYPE !== 'localstorage') {
     // 优先从缓存获取数据
@@ -688,6 +699,7 @@ export async function getSearchHistory(): Promise<string[]> {
  * 数据库存储模式下使用乐观更新：先更新缓存，再异步同步到数据库。
  */
 export async function addSearchHistory(keyword: string): Promise<void> {
+  await ensureSessionReady();
   const trimmed = keyword.trim();
   if (!trimmed) return;
 
@@ -751,6 +763,8 @@ export async function addSearchHistory(keyword: string): Promise<void> {
  * 数据库存储模式下使用乐观更新：先更新缓存，再异步同步到数据库。
  */
 export async function clearSearchHistory(): Promise<void> {
+  await ensureSessionReady();
+
   // 数据库存储模式：乐观更新策略（包括 redis、d1、upstash）
   if (STORAGE_TYPE !== 'localstorage') {
     // 立即更新缓存
@@ -790,6 +804,7 @@ export async function clearSearchHistory(): Promise<void> {
  * 数据库存储模式下使用乐观更新：先更新缓存，再异步同步到数据库。
  */
 export async function deleteSearchHistory(keyword: string): Promise<void> {
+  await ensureSessionReady();
   const trimmed = keyword.trim();
   if (!trimmed) return;
 
@@ -850,6 +865,8 @@ export async function getAllFavorites(): Promise<Record<string, Favorite>> {
   if (typeof window === 'undefined') {
     return {};
   }
+
+  await ensureSessionReady();
 
   // 数据库存储模式：使用混合缓存策略（包括 redis、d1、upstash）
   if (STORAGE_TYPE !== 'localstorage') {
@@ -913,6 +930,7 @@ export async function saveFavorite(
   id: string,
   favorite: Favorite
 ): Promise<void> {
+  await ensureSessionReady();
   const key = generateStorageKey(source, id);
 
   // 数据库存储模式：乐观更新策略（包括 redis、d1、upstash）
@@ -975,6 +993,7 @@ export async function deleteFavorite(
   source: string,
   id: string
 ): Promise<void> {
+  await ensureSessionReady();
   const key = generateStorageKey(source, id);
 
   // 数据库存储模式：乐观更新策略（包括 redis、d1、upstash）
@@ -1033,6 +1052,7 @@ export async function isFavorited(
   source: string,
   id: string
 ): Promise<boolean> {
+  await ensureSessionReady();
   const key = generateStorageKey(source, id);
 
   // 数据库存储模式：使用混合缓存策略（包括 redis、d1、upstash）
@@ -1084,6 +1104,8 @@ export async function isFavorited(
  * 数据库存储模式下使用乐观更新：先更新缓存，再异步同步到数据库。
  */
 export async function clearAllPlayRecords(): Promise<void> {
+  await ensureSessionReady();
+
   // 数据库存储模式：乐观更新策略（包括 redis、d1、upstash）
   if (STORAGE_TYPE !== 'localstorage') {
     // 立即更新缓存
@@ -1126,6 +1148,8 @@ export async function clearAllPlayRecords(): Promise<void> {
  * 数据库存储模式下使用乐观更新：先更新缓存，再异步同步到数据库。
  */
 export async function clearAllFavorites(): Promise<void> {
+  await ensureSessionReady();
+
   // 数据库存储模式：乐观更新策略（包括 redis、d1、upstash）
   if (STORAGE_TYPE !== 'localstorage') {
     // 立即更新缓存
@@ -1181,6 +1205,8 @@ export function clearUserCache(): void {
  */
 export async function refreshAllCache(): Promise<void> {
   if (STORAGE_TYPE === 'localstorage') return;
+
+  await ensureSessionReady();
 
   try {
     // 并行刷新所有数据
@@ -1240,12 +1266,11 @@ export function getCacheStatus(): {
     };
   }
 
-  const authInfo = getAuthInfoFromBrowserCookie();
   return {
     hasPlayRecords: !!cacheManager.getCachedPlayRecords(),
     hasFavorites: !!cacheManager.getCachedFavorites(),
     hasSearchHistory: !!cacheManager.getCachedSearchHistory(),
-    username: authInfo?.username || null,
+    username: getCachedSessionUsername(),
   };
 }
 
@@ -1293,6 +1318,8 @@ export function subscribeToDataUpdates<T>(
 export async function preloadUserData(): Promise<void> {
   if (STORAGE_TYPE === 'localstorage') return;
 
+  await ensureSessionReady();
+
   // 检查是否已有有效缓存，避免重复请求
   const status = getCacheStatus();
   if (status.hasPlayRecords && status.hasFavorites && status.hasSearchHistory) {
@@ -1322,6 +1349,7 @@ export async function getSkipConfig(
   id: string
 ): Promise<EpisodeSkipConfig | null> {
   try {
+    await ensureSessionReady();
     const key = generateSkipConfigKey(source, id);
 
     if (STORAGE_TYPE === 'localstorage') {
@@ -1339,12 +1367,7 @@ export async function getSkipConfig(
         return cachedConfigs[key];
       }
 
-      // 缓存未命中，从服务器获取
-      const authInfo = getAuthInfoFromBrowserCookie();
-      if (!authInfo?.username) {
-        return null;
-      }
-
+      // 缓存未命中，从服务器获取；同源请求会自动携带 HttpOnly 会话
       const response = await fetch('/api/skip-configs', {
         method: 'POST',
         headers: {
@@ -1353,9 +1376,6 @@ export async function getSkipConfig(
         body: JSON.stringify({
           action: 'get',
           key,
-          username: authInfo.username,
-          signature: authInfo.signature,
-          timestamp: authInfo.timestamp,
         }),
       });
 
@@ -1390,6 +1410,7 @@ export async function saveSkipConfig(
   config: EpisodeSkipConfig
 ): Promise<void> {
   try {
+    await ensureSessionReady();
     const key = generateSkipConfigKey(source, id);
 
     if (STORAGE_TYPE === 'localstorage') {
@@ -1401,11 +1422,6 @@ export async function saveSkipConfig(
       localStorage.setItem(SKIP_CONFIGS_KEY, JSON.stringify(allConfigs));
     } else {
       // 数据库模式
-      const authInfo = getAuthInfoFromBrowserCookie();
-      if (!authInfo?.username) {
-        throw new Error('用户未登录');
-      }
-
       const response = await fetch('/api/skip-configs', {
         method: 'POST',
         headers: {
@@ -1415,9 +1431,6 @@ export async function saveSkipConfig(
           action: 'set',
           key,
           config,
-          username: authInfo.username,
-          signature: authInfo.signature,
-          timestamp: authInfo.timestamp,
         }),
       });
 
@@ -1442,8 +1455,11 @@ export async function saveSkipConfig(
 /**
  * 获取所有跳过配置
  */
-export async function getAllSkipConfigs(): Promise<Record<string, EpisodeSkipConfig>> {
+export async function getAllSkipConfigs(): Promise<
+  Record<string, EpisodeSkipConfig>
+> {
   try {
+    await ensureSessionReady();
     if (STORAGE_TYPE === 'localstorage') {
       // localStorage 模式
       return JSON.parse(localStorage.getItem(SKIP_CONFIGS_KEY) || '{}');
@@ -1456,12 +1472,7 @@ export async function getAllSkipConfigs(): Promise<Record<string, EpisodeSkipCon
         return cachedConfigs;
       }
 
-      // 缓存未命中，从服务器获取
-      const authInfo = getAuthInfoFromBrowserCookie();
-      if (!authInfo?.username) {
-        return {};
-      }
-
+      // 缓存未命中，从服务器获取；同源请求会自动携带 HttpOnly 会话
       const response = await fetch('/api/skip-configs', {
         method: 'POST',
         headers: {
@@ -1469,9 +1480,6 @@ export async function getAllSkipConfigs(): Promise<Record<string, EpisodeSkipCon
         },
         body: JSON.stringify({
           action: 'getAll',
-          username: authInfo.username,
-          signature: authInfo.signature,
-          timestamp: authInfo.timestamp,
         }),
       });
 
@@ -1496,8 +1504,12 @@ export async function getAllSkipConfigs(): Promise<Record<string, EpisodeSkipCon
 /**
  * 删除跳过配置
  */
-export async function deleteSkipConfig(source: string, id: string): Promise<void> {
+export async function deleteSkipConfig(
+  source: string,
+  id: string
+): Promise<void> {
   try {
+    await ensureSessionReady();
     const key = generateSkipConfigKey(source, id);
 
     if (STORAGE_TYPE === 'localstorage') {
@@ -1509,11 +1521,6 @@ export async function deleteSkipConfig(source: string, id: string): Promise<void
       localStorage.setItem(SKIP_CONFIGS_KEY, JSON.stringify(allConfigs));
     } else {
       // 数据库模式
-      const authInfo = getAuthInfoFromBrowserCookie();
-      if (!authInfo?.username) {
-        throw new Error('用户未登录');
-      }
-
       const response = await fetch('/api/skip-configs', {
         method: 'POST',
         headers: {
@@ -1522,9 +1529,6 @@ export async function deleteSkipConfig(source: string, id: string): Promise<void
         body: JSON.stringify({
           action: 'delete',
           key,
-          username: authInfo.username,
-          signature: authInfo.signature,
-          timestamp: authInfo.timestamp,
         }),
       });
 

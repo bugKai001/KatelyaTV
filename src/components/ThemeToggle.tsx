@@ -11,12 +11,12 @@ export function ThemeToggle() {
   const setThemeColor = (theme?: string) => {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) {
-      const meta = document.createElement('meta');
-      meta.name = 'theme-color';
-      meta.content = theme === 'dark' ? '#0c111c' : '#f9fbfe';
-      document.head.appendChild(meta);
+      const created = document.createElement('meta');
+      created.name = 'theme-color';
+      created.content = theme === 'dark' ? '#0b0d12' : '#f7f8fa';
+      document.head.appendChild(created);
     } else {
-      meta.setAttribute('content', theme === 'dark' ? '#0c111c' : '#f9fbfe');
+      meta.setAttribute('content', theme === 'dark' ? '#0b0d12' : '#f7f8fa');
     }
   };
 
@@ -26,20 +26,17 @@ export function ThemeToggle() {
   }, [resolvedTheme]);
 
   if (!mounted) {
-    // 渲染一个占位符以避免布局偏移
-    return <div className='w-10 h-10' />;
+    return <div className='w-9 h-9' />;
   }
 
   const toggleTheme = () => {
-    // 检查浏览器是否支持 View Transitions API
     const targetTheme = resolvedTheme === 'dark' ? 'light' : 'dark';
     setThemeColor(targetTheme);
-    
-    // 使用更好的类型定义
+
     const documentWithTransition = document as Document & {
       startViewTransition?: (callback: () => void) => void;
     };
-    
+
     if (!documentWithTransition.startViewTransition) {
       setTheme(targetTheme);
       return;
@@ -53,13 +50,14 @@ export function ThemeToggle() {
   return (
     <button
       onClick={toggleTheme}
-      className='w-10 h-10 p-2 rounded-full flex items-center justify-center text-gray-600 hover:bg-gray-200/50 dark:text-gray-300 dark:hover:bg-gray-700/50 transition-colors'
-      aria-label='Toggle theme'
+      className='w-9 h-9 rounded-lg flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:text-white dark:hover:bg-white/10 transition-colors border border-transparent hover:border-slate-200 dark:hover:border-white/10'
+      aria-label='切换主题'
+      title={resolvedTheme === 'dark' ? '切换到浅色模式' : '切换到深色模式'}
     >
       {resolvedTheme === 'dark' ? (
-        <Sun className='w-full h-full' />
+        <Sun className='w-4 h-4' />
       ) : (
-        <Moon className='w-full h-full' />
+        <Moon className='w-4 h-4' />
       )}
     </button>
   );

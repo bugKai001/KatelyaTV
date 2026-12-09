@@ -1,5 +1,6 @@
 'use client';
 
+import { Play } from 'lucide-react';
 import Link from 'next/link';
 
 import { BackButton } from './BackButton';
@@ -14,28 +15,28 @@ interface MobileHeaderProps {
 const MobileHeader = ({ showBackButton = false }: MobileHeaderProps) => {
   const { siteName } = useSite();
   return (
-    <header className='md:hidden relative w-full bg-white/70 backdrop-blur-xl border-b border-purple-200/50 shadow-sm dark:bg-gray-900/70 dark:border-purple-700/50'>
-      <div className='h-12 flex items-center justify-between px-4'>
-        {/* 左侧：返回按钮和设置按钮 */}
-        <div className='flex items-center gap-2'>
+    <header className='md:hidden sticky top-0 z-40 w-full bg-white/85 backdrop-blur-xl border-b border-slate-200/80 dark:bg-[#0b0d12]/85 dark:border-white/10'>
+      <div className='h-14 flex items-center justify-between px-4'>
+        <div className='flex items-center gap-2 min-w-[40px]'>
           {showBackButton && <BackButton />}
         </div>
 
-        {/* 右侧按钮 */}
-        <div className='flex items-center gap-2'>
+        <Link
+          href='/'
+          className='flex items-center gap-2 hover:opacity-85 transition-opacity'
+        >
+          <span className='w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400'>
+            <Play className='w-3.5 h-3.5 fill-current' />
+          </span>
+          <span className='text-lg font-bold tracking-tight text-slate-900 dark:text-white'>
+            {siteName}
+          </span>
+        </Link>
+
+        <div className='flex items-center gap-1.5'>
           <ThemeToggle />
           <UserMenu />
         </div>
-      </div>
-
-      {/* 中间：Logo（绝对居中）- 应用彩虹渐变效果 */}
-      <div className='absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2'>
-        <Link
-          href='/'
-          className='text-2xl font-bold katelya-logo tracking-tight hover:opacity-80 transition-opacity'
-        >
-          {siteName}
-        </Link>
       </div>
     </header>
   );
